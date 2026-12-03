@@ -1,10 +1,10 @@
 import type { UserConfigExport } from "@tarojs/cli"
 
 export default {
-   logger: {
+  h5: {},
+  logger: {
     quiet: false,
     stats: true
   },
-  mini: {},
-  h5: {}
+  mini: {}
 } satisfies UserConfigExport<'webpack5'>

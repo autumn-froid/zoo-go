@@ -16,7 +16,6 @@
     "build:h5": "taro build --type h5",
     "dev:h5": "npm run build:h5 -- --watch",
     "lint": "eslint --ext .js,.jsx,.ts,.tsx src config",
-    "lint:css": "stylelint \"src/**/*.css\"",
     "typecheck": "tsc --noEmit"
   },
   "browserslist": {
@@ -61,12 +60,12 @@
     "babel-preset-taro": "4.3.3",
     "eslint": "^8.57.0",
     "eslint-config-taro": "4.3.3",
+    "eslint-plugin-no-comments": "1.1.10",
+    "eslint-plugin-perfectionist": "^4.15.1",
     "eslint-plugin-react": "^7.34.1",
     "eslint-plugin-react-hooks": "^4.4.0",
     "postcss": "^8.5.6",
     "react-refresh": "^0.14.0",
-    "stylelint": "^16.4.0",
-    "stylelint-config-standard": "^38.0.0",
     "tailwindcss": "^4.3.5",
     "tsconfig-paths-webpack-plugin": "^4.1.0",
     "typescript": "^5.4.5",

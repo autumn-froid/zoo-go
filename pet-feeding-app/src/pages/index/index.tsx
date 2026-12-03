@@ -1,14 +1,16 @@
-import { View, Text } from '@tarojs/components'
-import { useLoad } from '@tarojs/taro'
+import { Text, View } from "@tarojs/components";
+import { useLoad } from "@tarojs/taro";
 
-export default function Index () {
+const Index = () => {
   useLoad(() => {
-    console.log('Page loaded.')
-  })
+    console.log("Page loaded.");
+  });
 
   return (
-    <View className='index'>
+    <View className='text-[#acc855] text-[100px]'>
       <Text>Hello world!</Text>
     </View>
-  )
-}
+  );
+};
+
+export default Index;
