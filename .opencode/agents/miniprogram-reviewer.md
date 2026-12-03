@@ -30,7 +30,6 @@ permission:
 
 审查范围优先：
 - `miniprogram/`（原生微信小程序，主交付物）
-- 若 Diff 涉及 `pet-feeding-miniapp/`，按其前端规范审查，并阅读 `pet-feeding-miniapp/AGENT_RULES.md`
 
 输出要求：
 - 全部使用中文。
