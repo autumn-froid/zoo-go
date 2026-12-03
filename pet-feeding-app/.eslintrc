@@ -1,7 +1,34 @@
 {
-  "extends": ["taro/react"],
+  "extends": [
+    "taro/react",
+    "plugin:perfectionist/recommended-natural-legacy"
+  ],
+  "plugins": [
+    "no-comments"
+  ],
   "rules": {
+    "no-comments/disallowComments": "error",
+    "react/function-component-definition": [
+      "error",
+      {
+        "namedComponents": "arrow-function",
+        "unnamedComponents": "arrow-function"
+      }
+    ],
     "react/jsx-uses-react": "off",
     "react/react-in-jsx-scope": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["**/*.tsx", "**/*.jsx"],
+      "rules": {
+        "import/prefer-default-export": [
+          "error",
+          {
+            "target": "any"
+          }
+        ]
+      }
+    }
+  ]
 }
