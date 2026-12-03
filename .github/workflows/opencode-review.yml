@@ -54,6 +54,7 @@ jobs:
               security=true
             fi
             if [[ "$f" == miniprogram/* \
+               || "$f" == pet-feeding-app/* \
                || "$f" == scripts/upload-miniprogram.mjs \
                || "$f" == scripts/validate-miniprogram.mjs ]]; then
               mini=true

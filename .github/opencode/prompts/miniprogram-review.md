@@ -4,6 +4,7 @@
 
 优先关注：
 - `miniprogram/`（原生微信小程序，主交付物）
+- `pet-feeding-app/`（Taro + React + TypeScript + Tailwind CSS v4 多端小程序/H5 前端）
 
 忽略纯 Go 后端无关文件。
 
