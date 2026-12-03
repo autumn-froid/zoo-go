@@ -30,6 +30,7 @@ permission:
 
 审查范围优先：
 - `miniprogram/`（原生微信小程序，主交付物）
+- `pet-feeding-app/`（Taro + React + TypeScript 多端小程序/H5 前端）
 
 输出要求：
 - 全部使用中文。
