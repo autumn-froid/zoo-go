@@ -38,7 +38,7 @@ permission:
 - `internal/httpapi/`（鉴权中间件与 handler）
 - `internal/store/`（SQL 与事务）
 - `internal/payment/`
-- `miniprogram/`、`pet-feeding-app/`（token 存储与请求头）
+- `miniprogram/`（token 存储与请求头）
 - `docs/order-state-machine.md`、`docs/student-verification.md`
 
 输出要求：
