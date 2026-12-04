@@ -1,0 +1,171 @@
+name: pet-feeding-app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pet-feeding-app/**"
+      - ".github/workflows/pet-feeding-app.yml"
+  # Always run on PRs so the required checks report a status
+  # even when the PR has no app changes (path filters would leave it pending).
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: app-quality
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pet-feeding-app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            app:
+              - "pet-feeding-app/**"
+              - ".github/workflows/pet-feeding-app.yml"
+
+      - name: Skip (no app changes)
+        if: steps.changes.outputs.app != 'true'
+        run: echo "No pet-feeding-app changes; reporting success for required check."
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.app == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pet-feeding-app/package-lock.json
+
+      - name: Install dependencies
+        if: steps.changes.outputs.app == 'true'
+        run: npm ci
+
+      - name: ESLint
+        if: steps.changes.outputs.app == 'true'
+        run: npm run lint
+
+      - name: Prettier check
+        if: steps.changes.outputs.app == 'true'
+        run: npm run format:check
+
+      - name: Typecheck
+        if: steps.changes.outputs.app == 'true'
+        run: npm run typecheck
+
+  build:
+    name: app-build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pet-feeding-app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            app:
+              - "pet-feeding-app/**"
+              - ".github/workflows/pet-feeding-app.yml"
+
+      - name: Skip (no app changes)
+        if: steps.changes.outputs.app != 'true'
+        run: echo "No pet-feeding-app changes; reporting success for required check."
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.app == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pet-feeding-app/package-lock.json
+
+      - name: Install dependencies
+        if: steps.changes.outputs.app == 'true'
+        run: npm ci
+
+      - name: Build weapp
+        if: steps.changes.outputs.app == 'true'
+        run: npm run build:weapp
+
+      - name: Preserve weapp output
+        if: steps.changes.outputs.app == 'true'
+        run: mv dist dist-weapp
+
+      - name: Build h5
+        if: steps.changes.outputs.app == 'true'
+        run: npm run build:h5
+
+      - name: Preserve h5 output
+        if: steps.changes.outputs.app == 'true'
+        run: mv dist dist-h5
+
+      - name: Upload weapp dist
+        if: steps.changes.outputs.app == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: dist-weapp
+          path: pet-feeding-app/dist-weapp/
+          retention-days: 7
+
+      - name: Upload h5 dist
+        if: steps.changes.outputs.app == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: dist-h5
+          path: pet-feeding-app/dist-h5/
+          retention-days: 7
+
+  e2e:
+    name: app-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: pet-feeding-app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            app:
+              - "pet-feeding-app/**"
+              - ".github/workflows/pet-feeding-app.yml"
+
+      - name: Skip (no app changes)
+        if: steps.changes.outputs.app != 'true'
+        run: echo "No pet-feeding-app changes; reporting success for required check."
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.app == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pet-feeding-app/package-lock.json
+
+      - name: Install dependencies
+        if: steps.changes.outputs.app == 'true'
+        run: npm ci
+
+      - name: Install Playwright browsers
+        if: steps.changes.outputs.app == 'true'
+        run: npx playwright install --with-deps
+
+      - name: Run Playwright tests
+        if: steps.changes.outputs.app == 'true'
+        run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}
+        with:
+          name: playwright-report
+          path: pet-feeding-app/playwright-report/
+          retention-days: 30

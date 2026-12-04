@@ -26,14 +26,26 @@ npm run build:weapp
 npm run build:h5
 ```
 
-质量门禁：
+质量门禁（本地与 CI 跑同一组命令）：
 
 ```bash
 npm run lint
 npm run typecheck
 npm run format:check
-npx playwright test
+npm run test:e2e
 ```
+
+提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)，
+由 commitlint 在 `commit-msg` hook 与 CI（`commitlint` workflow）中校验，例如：
+
+```bash
+git commit -m "feat: 支持订单评价"
+```
+
+## CI
+
+- `ci` workflow：`lint / format / typecheck` → `build weapp + h5`（产物上传为 artifact）→ `playwright` 端到端
+- `commitlint` workflow：校验 PR 中的每条提交信息
 
 ## 目录
 
@@ -41,7 +53,7 @@ npx playwright test
 - `config/` Taro 编译配置（`dev.ts`、`prod.ts`、`index.ts`）
 - `types/` 全局类型声明
 - `e2e/` Playwright 端到端用例（`playwright.config.ts` 的 `testDir`）
-- `.github/workflows/` CI（Playwright Tests）
+- `.github/workflows/` CI（`ci`：lint/format/typecheck + 构建 + Playwright；`commitlint`：提交信息规范）
 
 ## 小程序配置
 

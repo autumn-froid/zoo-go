@@ -1,4 +1,9 @@
 dist/
+dist-weapp/
+dist-h5/
+playwright-report/
+test-results/
+blob-report/
 deploy_versions/
 .temp/
 .rn_temp/

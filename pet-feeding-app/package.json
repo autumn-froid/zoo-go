@@ -19,7 +19,10 @@
     "lint:fix": "eslint --fix --max-warnings=0 --ext .js,.jsx,.ts,.tsx src config types",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "commitlint": "commitlint --from HEAD~1 --to HEAD --verbose",
+    "prepare": "husky"
   },
   "browserslist": {
     "development": [
@@ -51,6 +54,8 @@
     "@babel/core": "^7.24.4",
     "@babel/plugin-transform-class-properties": "7.25.9",
     "@babel/preset-react": "^7.24.1",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
     "@playwright/test": "^1.65.2",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.5",
     "@tarojs/cli": "4.3.3",
@@ -69,6 +74,7 @@
     "eslint-plugin-perfectionist": "^4.15.1",
     "eslint-plugin-react": "^7.34.1",
     "eslint-plugin-react-hooks": "^4.4.0",
+    "husky": "^9.1.7",
     "postcss": "^8.5.6",
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
