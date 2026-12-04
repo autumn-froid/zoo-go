@@ -51,6 +51,7 @@
     "@babel/core": "^7.24.4",
     "@babel/plugin-transform-class-properties": "7.25.9",
     "@babel/preset-react": "^7.24.1",
+    "@playwright/test": "^1.65.2",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.5",
     "@tarojs/cli": "4.3.3",
     "@tarojs/plugin-generator": "4.3.3",

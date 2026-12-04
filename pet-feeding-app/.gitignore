@@ -10,3 +10,10 @@ node_modules/
 project.private.config.json
 lib/
 *.log
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
