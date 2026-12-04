@@ -4,7 +4,7 @@
 
 审查本次 Diff 中所有可能引入安全风险的变更，尤其：
 - Go 后端：`internal/httpapi/`、`internal/store/`、`internal/payment/`、`cmd/`
-- 微信小程序 / 多端前端：`miniprogram/`、`pet-feeding-app/`
+- 微信小程序前端：`miniprogram/`
 - 配置与部署：`.env*`、`deploy/`、`Dockerfile`、workflow secrets 引用方式
 
 不要修改代码，不要创建 commit / branch / 新 PR。
