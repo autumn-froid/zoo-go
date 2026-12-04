@@ -8,7 +8,12 @@
     "no-comments"
   ],
   "rules": {
-    "no-comments/disallowComments": "error",
+    "no-comments/disallowComments": [
+      "error",
+      {
+        "allow": ["global", "eslint", "/", "\\*", "!", "@", "prettier"]
+      }
+    ],
     "react/function-component-definition": [
       "error",
       {
