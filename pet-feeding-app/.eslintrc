@@ -1,7 +1,8 @@
 {
   "extends": [
     "taro/react",
-    "plugin:perfectionist/recommended-natural-legacy"
+    "plugin:perfectionist/recommended-natural-legacy",
+    "prettier"
   ],
   "plugins": [
     "no-comments"
@@ -19,6 +20,12 @@
     "react/react-in-jsx-scope": "off"
   },
   "overrides": [
+    {
+      "files": ["*.config.js"],
+      "rules": {
+        "import/no-commonjs": "off"
+      }
+    },
     {
       "files": ["**/*.tsx", "**/*.jsx"],
       "rules": {

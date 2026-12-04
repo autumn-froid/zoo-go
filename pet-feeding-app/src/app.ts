@@ -1,14 +1,14 @@
-import { useLaunch } from '@tarojs/taro'
-import { PropsWithChildren } from 'react'
+import { useLaunch } from "@tarojs/taro";
+import { PropsWithChildren } from "react";
 
-import './app.css'
+import "./app.css";
 
 const App = ({ children }: PropsWithChildren) => {
   useLaunch(() => {
-    console.log('App launched.')
-  })
+    console.log("App launched.");
+  });
 
-  return children
-}
+  return children;
+};
 
-export default App
+export default App;

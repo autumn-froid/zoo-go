@@ -7,7 +7,7 @@ const Index = () => {
   });
 
   return (
-    <View className='text-[#acc855] text-[100px]'>
+    <View className="text-[100px] text-[#acc855]">
       <Text>Hello world!</Text>
     </View>
   );
