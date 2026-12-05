@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -136,8 +137,13 @@ func (s *Store) StartRefund(refundID, reviewer string, now time.Time) (domain.Re
 	if affected != 1 {
 		return domain.Refund{}, "", conflict("退款申请状态已变化")
 	}
-	if _, err := tx.Exec(`UPDATE orders SET status = 'REFUNDING' WHERE id = ? AND status = 'PAID'`, orderID); err != nil {
+	orderResult, err := tx.Exec(`UPDATE orders SET status = 'REFUNDING' WHERE id = ? AND status = 'PAID'`, orderID)
+	if err != nil {
 		return domain.Refund{}, "", err
+	}
+	orderAffected, _ := orderResult.RowsAffected()
+	if paymentStatus != domain.PaymentPaidLate && orderAffected != 1 {
+		return domain.Refund{}, "", conflict("订单状态已变化")
 	}
 	taskResult, err := tx.Exec(`
 		UPDATE tasks SET status = 'REFUNDING', version = version + 1
@@ -215,8 +221,16 @@ func (s *Store) ApplyRefundResult(refundID, wechatRefundID, status string, amoun
 		`, wechatRefundID, timestamp(when), timestamp(now), refundID); err != nil {
 			return domain.Refund{}, err
 		}
-		if _, err := tx.Exec(`UPDATE orders SET status = 'REFUNDED' WHERE id = ? AND status IN ('REFUNDING', 'PAID')`, orderID); err != nil {
+		orderResult, err := tx.Exec(`UPDATE orders SET status = 'REFUNDED' WHERE id = ? AND status IN ('REFUNDING', 'PAID')`, orderID)
+		if err != nil {
 			return domain.Refund{}, err
+		}
+		orderAffected, _ := orderResult.RowsAffected()
+		if paymentStatus != domain.PaymentPaidLate && orderAffected != 1 {
+			return domain.Refund{}, conflict("订单状态已变化")
+		}
+		if paymentStatus == domain.PaymentPaidLate && orderAffected == 0 {
+			slog.Warn("refund succeeded but order is no longer refundable", "refund_id", refundID, "order_id", orderID)
 		}
 		if _, err := tx.Exec(`
 			UPDATE tasks SET status = 'CANCELLED', version = version + 1
@@ -269,9 +283,12 @@ func (s *Store) FailRefund(refundID, message string, now time.Time) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var orderID, taskID, paymentStatus string
-	if err := tx.QueryRow(`SELECT order_id FROM refunds WHERE id = ?`, refundID).Scan(&orderID); err != nil {
+	var orderID, currentStatus, taskID, paymentStatus string
+	if err := tx.QueryRow(`SELECT order_id, status FROM refunds WHERE id = ?`, refundID).Scan(&orderID, &currentStatus); err != nil {
 		return err
+	}
+	if currentStatus == domain.RefundSucceeded || currentStatus == domain.RefundRejected {
+		return conflict("退款已完成，无法标记失败")
 	}
 	if err := tx.QueryRow(`SELECT task_id FROM orders WHERE id = ?`, orderID).Scan(&taskID); err != nil {
 		return err
@@ -279,10 +296,15 @@ func (s *Store) FailRefund(refundID, message string, now time.Time) error {
 	if err := tx.QueryRow(`SELECT p.status FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.id = ?`, refundID).Scan(&paymentStatus); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`
+	result, err := tx.Exec(`
 		UPDATE refunds SET status = 'FAILED', last_error = ?, updated_at = ? WHERE id = ? AND status = 'PROCESSING'
-	`, truncateRunes(message, 500), timestamp(now), refundID); err != nil {
+	`, truncateRunes(message, 500), timestamp(now), refundID)
+	if err != nil {
 		return err
+	}
+	affected, _ := result.RowsAffected()
+	if affected != 1 && currentStatus != domain.RefundFailed {
+		return conflict("退款申请状态已变化")
 	}
 	if paymentStatus != domain.PaymentPaidLate {
 		if _, err := tx.Exec(`UPDATE orders SET status = 'PAID' WHERE id = ? AND status = 'REFUNDING'`, orderID); err != nil {

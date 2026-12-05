@@ -27,12 +27,21 @@
             </view>
             <view class="task-progress">
                 <view class="progress-dot"></view>
-                <view wx:if="{{item.won}}" class="tiny muted">主人已选择你，请按时履约</view>
+                <view wx:if="{{item.wonActive}}" class="tiny muted">主人已选择你，请按时履约</view>
+                <view wx:elif="{{item.won && item.status === 'PENDING_PAYMENT'}}" class="tiny muted">主人已选择你，等待主人完成支付</view>
+                <view wx:elif="{{item.won}}" class="tiny muted">订单已取消或退款处理中</view>
                 <view wx:elif="{{item.myBidText}}" class="tiny muted">你的报价 <text class="price">¥{{item.myBidText}}</text> · {{item.myBidStatusText}}</view>
                 <view wx:else class="tiny muted">报价已提交，等待主人选择</view>
                 <text class="progress-arrow">›</text>
             </view>
         </view>
+    </view>
+
+    <view wx:elif="{{loadError}}" class="empty-state">
+        <view class="empty-emoji">⚠️</view>
+        <view class="bold">加载失败</view>
+        <view class="tiny muted empty-text">网络异常或登录状态失效，请稍后重试</view>
+        <button class="btn-primary go-hall" bindtap="loadTasks">重试</button>
     </view>
 
     <view wx:else class="empty-state">
