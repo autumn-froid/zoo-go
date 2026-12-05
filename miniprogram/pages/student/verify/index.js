@@ -1,13 +1,12 @@
 const {request, mediaUrl} = require('../../../utils/api')
-const {money} = require('../../../utils/format')
+const {money, tapFeedback} = require('../../../utils/format')
 
 const MENU = [
-    {icon: '◉', label: '实名认证', desc: '交易前须完成'},
-    {icon: '⌖', label: '常驻区域与接单半径', desc: '设置接单范围'},
-    {icon: '◷', label: '空闲时段设置', desc: '工作日 18:00 后 / 周末'},
-    {icon: '✓', label: '服务承诺与履约规范', desc: '签到、清单、凭证'},
-    {icon: '◇', label: '隐私与授权管理', desc: '身份材料访问留痕'},
-    {icon: '☎', label: '违规申诉与客服', desc: '订单争议处理'},
+    {label: '常驻区域与接单半径', desc: '设置接单范围'},
+    {label: '空闲时段设置', desc: '工作日 18:00 后 / 周末'},
+    {label: '服务承诺与履约规范', desc: '到场签到、照护清单、照片凭证'},
+    {label: '隐私与授权管理', desc: '门牌限时开放与访问留痕'},
+    {label: '违规申诉与客服', desc: '订单异常与争议处理'},
 ]
 
 const dateText = (value) => {
@@ -26,8 +25,10 @@ Page({
         loading: true,
         student: null,
         identity: null,
+        identityVerified: false,
+        identityStatusText: '接单前须完成',
         availableText: '0',
-        initial: '学',
+        initial: '宠',
         realNameInput: '',
         schoolInput: '',
         studentNoInput: '',
@@ -42,6 +43,7 @@ Page({
         reviewNote: '',
         expiresText: '',
         submitting: false,
+        showChsiSheet: false,
         menu: MENU,
     },
 
@@ -61,10 +63,18 @@ Page({
                 request('/v1/identity/verification'),
             ])
             const verification = identity.verification || {}
+            const identityVerified = verification.status === 'VERIFIED'
+            const identityStatusText = identityVerified
+                ? `已认证 · ${verification.idNumberMasked || '18+ 已核验'}`
+                : verification.status === 'PENDING'
+                    ? '实名资料审核中'
+                    : verification.status === 'REJECTED'
+                        ? '上次未通过，点此重新提交'
+                        : '18+ 成年人均可实名接单'
             this.setData({
                 loading: false,
                 student: {...student, avatar: mediaUrl(student.avatar)},
-                initial: (student.name || '学').slice(0, 1),
+                initial: (student.name || '宠').slice(0, 1),
                 schoolInput: student.school || '',
                 isPending: student.verificationStatus === 'PENDING',
                 isRejected: student.verificationStatus === 'REJECTED',
@@ -74,15 +84,11 @@ Page({
                 expiresText: dateText(student.verificationExpiresAt),
                 availableText: money(earnings.availableFen),
                 identity: verification,
+                identityVerified,
+                identityStatusText,
                 menu: MENU.map((item) => {
                     if (item.label === '常驻区域与接单半径') {
-                        return {...item, desc: `马连洼街道 · ${student.serviceRadiusKm}km`}
-                    }
-                    if (item.label === '实名认证') {
-                        const desc = verification.status === 'VERIFIED'
-                            ? `已认证 · ${verification.idNumberMasked || ''}`
-                            : verification.status === 'PENDING' ? '资料审核中' : verification.status === 'REJECTED' ? '未通过，请重新提交' : '交易前须完成'
-                        return {...item, desc}
+                        return {...item, desc: `当前定位周边 · 约 ${student.serviceRadiusKm}km 内`}
                     }
                     return item
                 }),
@@ -94,11 +100,26 @@ Page({
     },
 
     switchOwner() {
+        tapFeedback()
         wx.reLaunch({url: '/pages/owner/home/index'})
     },
 
     goProfile() {
         wx.navigateTo({url: '/pages/profile/index'})
+    },
+
+    goIdentity() {
+        tapFeedback()
+        wx.navigateTo({url: '/pages/identity/index'})
+    },
+
+    openChsiSheet() {
+        tapFeedback()
+        this.setData({showChsiSheet: true})
+    },
+
+    closeChsiSheet() {
+        this.setData({showChsiSheet: false})
     },
 
     onFieldInput(event) {
@@ -108,8 +129,9 @@ Page({
         }
     },
 
-    onAgreementChange(event) {
-        this.setData({agreed: event.detail.value.length > 0})
+    toggleAgreed() {
+        tapFeedback()
+        this.setData({agreed: !this.data.agreed})
     },
 
     showVerificationHelp() {
@@ -117,6 +139,7 @@ Page({
             title: '获取学籍在线验证码',
             content: '登录学信网，申请《教育部学籍在线验证报告》。打开报告后，填写报告中的在线验证码，并确保报告在审核期间有效。',
             confirmText: '复制网址',
+            confirmColor: '#4E8A6E',
             success: (result) => {
                 if (result.confirm) {
                     wx.setClipboardData({data: 'https://www.chsi.com.cn/xlcx/'})
@@ -137,7 +160,7 @@ Page({
             return
         }
         if (!school) {
-            wx.showToast({title: '请填写学校名称', icon: 'none'})
+            wx.showToast({title: '请填写就读高校', icon: 'none'})
             return
         }
         if (studentNo.length < 4) {
@@ -149,11 +172,11 @@ Page({
             return
         }
         if (chsiCode.length < 6) {
-            wx.showToast({title: '请填写在线验证码', icon: 'none'})
+            wx.showToast({title: '请填写学信网在线验证码', icon: 'none'})
             return
         }
         if (!this.data.agreed) {
-            wx.showToast({title: '请确认资料真实并同意审核', icon: 'none'})
+            wx.showToast({title: '请先勾选同意核验', icon: 'none'})
             return
         }
         if (this.data.submitting) {
@@ -166,6 +189,7 @@ Page({
                 data: {realName, school, studentNo, major, enrollmentYear, chsiCode},
             })
             wx.showToast({title: '已提交，等待审核', icon: 'success'})
+            this.setData({showChsiSheet: false})
             await this.loadProfile()
         } catch (error) {
             wx.showToast({title: error.message, icon: 'none'})
@@ -174,11 +198,9 @@ Page({
         }
     },
 
-    onMenu(event) {
-        if (event.currentTarget.dataset.label === '实名认证') {
-            wx.navigateTo({url: '/pages/identity/index'})
-            return
-        }
-        wx.showToast({title: '该设置项尚未开放', icon: 'none'})
+    onMenu() {
+        wx.showToast({title: '更多偏好设置即将上线', icon: 'none'})
     },
+
+    noop() {},
 })

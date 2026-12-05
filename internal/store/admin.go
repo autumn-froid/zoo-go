@@ -22,15 +22,20 @@ func (s *Store) AdminOverview(now time.Time) (domain.AdminOverview, error) {
 			(SELECT COUNT(*) FROM student_verifications WHERE status = 'PENDING'),
 			(SELECT COUNT(*) FROM refunds WHERE status = 'REQUESTED'),
 			(SELECT COUNT(*) FROM community_posts WHERE moderation_status = 'PENDING'),
-			(SELECT COUNT(*) FROM orders WHERE status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM')),
-			(SELECT COUNT(*) FROM orders WHERE status = 'COMPLETED'),
+			(SELECT COUNT(*) FROM disputes WHERE status IN ('OPEN', 'UNDER_REVIEW')),
+			(SELECT COUNT(*) FROM settlement_records WHERE status = 'ELIGIBLE'),
+			(SELECT COALESCE(SUM(owner_pay_fen), 0) FROM settlement_records WHERE status IN ('NOT_READY', 'ELIGIBLE', 'ON_HOLD', 'PROCESSING')),
+			(SELECT COUNT(*) FROM orders WHERE status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'DISPUTED')),
+			(SELECT COUNT(*) FROM orders WHERE status IN ('COMPLETED', 'SETTLED')),
 			(SELECT COUNT(*) FROM orders WHERE created_at >= ?),
-			(SELECT COALESCE(SUM(amount_fen), 0) FROM orders WHERE status IN ('PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'COMPLETED'))
+			(SELECT COALESCE(SUM(amount_fen), 0) FROM orders WHERE status IN ('PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'COMPLETED', 'SETTLED', 'DISPUTED')),
+			(SELECT COALESCE(SUM(fee_fen), 0) FROM orders WHERE status IN ('COMPLETED', 'SETTLED'))
 	`, timestamp(dayStart)).Scan(
 		&overview.Users, &overview.DisabledUsers, &overview.VerifiedStudents,
 		&overview.PendingIdentities, &overview.PendingVerifications, &overview.PendingRefunds, &overview.PendingCommunity,
+		&overview.OpenDisputes, &overview.EligibleSettlements, &overview.FrozenSettlementFen,
 		&overview.ActiveOrders, &overview.CompletedOrders, &overview.TodayOrders,
-		&overview.GrossPaidFen,
+		&overview.GrossPaidFen, &overview.PlatformRevenueFen,
 	)
 	return overview, err
 }
@@ -140,8 +145,8 @@ func (s *Store) AdminOrders(status string, limit int) ([]domain.AdminOrder, erro
 	if status != "" {
 		valid := map[string]bool{
 			domain.OrderUnpaid: true, domain.OrderPaid: true, domain.OrderInService: true,
-			domain.OrderPendingConfirm: true, domain.OrderCompleted: true,
-			domain.OrderRefunding: true, domain.OrderCancelled: true, domain.OrderRefunded: true,
+			domain.OrderPendingConfirm: true, domain.OrderCompleted: true, domain.OrderSettled: true,
+			domain.OrderDisputed: true, domain.OrderRefunding: true, domain.OrderCancelled: true, domain.OrderRefunded: true,
 		}
 		if !valid[status] {
 			return nil, validation("订单状态筛选无效")

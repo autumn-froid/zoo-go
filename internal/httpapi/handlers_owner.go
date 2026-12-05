@@ -22,6 +22,29 @@ func (s *Server) ownerHome(w http.ResponseWriter, r *http.Request) {
 	s.writeData(w, home)
 }
 
+func (s *Server) ownerAddress(w http.ResponseWriter, r *http.Request) {
+	address, err := s.store.OwnerAddress(currentUser(r).ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeData(w, address)
+}
+
+func (s *Server) saveOwnerAddress(w http.ResponseWriter, r *http.Request) {
+	var req domain.SaveOwnerAddressRequest
+	if err := decode(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	address, err := s.store.SaveOwnerAddress(currentUser(r).ID, req, s.now())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeData(w, address)
+}
+
 func (s *Server) ownerProfile(w http.ResponseWriter, r *http.Request) {
 	profile, err := s.store.Profile(currentUser(r).ID)
 	if err != nil {
@@ -169,9 +192,40 @@ func (s *Server) closePaymentAsync(orderID string) {
 	}()
 }
 
+func sanitizeTaskViewForSitter(view *domain.TaskView) {
+	if view == nil {
+		return
+	}
+	view.Rated = false
+	if view.Order != nil {
+		view.Order.RatingStars = 0
+	}
+	if view.Winner != nil {
+		view.Winner.Rating = 0
+	}
+}
+
 func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 	user := currentUser(r)
-	view, err := s.store.Order(r.PathValue("id"), user.ID, query(r, "role", "owner"))
+	role := query(r, "role", "owner")
+	view, err := s.store.Order(r.PathValue("id"), user.ID, role)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if role == "student" {
+		sanitizeTaskViewForSitter(&view)
+	}
+	s.writeData(w, view)
+}
+
+func (s *Server) checkIn(w http.ResponseWriter, r *http.Request) {
+	var req domain.CheckInRequest
+	if err := decodeOptional(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	view, err := s.store.CheckInWithMeta(r.PathValue("id"), currentUser(r).ID, req, s.now())
 	if err != nil {
 		writeError(w, err)
 		return
@@ -179,8 +233,13 @@ func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 	s.writeData(w, view)
 }
 
-func (s *Server) checkIn(w http.ResponseWriter, r *http.Request) {
-	view, err := s.store.CheckIn(r.PathValue("id"), currentUser(r).ID, s.now())
+func (s *Server) updateChecklist(w http.ResponseWriter, r *http.Request) {
+	var req domain.UpdateChecklistRequest
+	if err := decode(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	view, err := s.store.UpdateVisitChecklist(r.PathValue("id"), currentUser(r).ID, req, s.now())
 	if err != nil {
 		writeError(w, err)
 		return
@@ -256,16 +315,33 @@ func (s *Server) studentTasks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	for i := range tasks {
+		sanitizeTaskViewForSitter(&tasks[i])
+	}
 	s.writeData(w, tasks)
 }
 
 func (s *Server) studentEarnings(w http.ResponseWriter, r *http.Request) {
-	earnings, err := s.store.StudentEarnings(currentUser(r).ID)
+	earnings, err := s.store.StudentEarningsAt(currentUser(r).ID, s.now())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	s.writeData(w, earnings)
+}
+
+func (s *Server) requestWithdrawal(w http.ResponseWriter, r *http.Request) {
+	var req domain.CreateWithdrawalRequest
+	if err := decodeOptional(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	record, err := s.store.RequestWithdrawal(currentUser(r).ID, req, s.now())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeData(w, record)
 }
 
 func (s *Server) studentProfile(w http.ResponseWriter, r *http.Request) {
@@ -274,6 +350,8 @@ func (s *Server) studentProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// Blind rating privacy: ratings are only visible to owners & platform matching, never to the sitter.
+	student.Rating = 0
 	s.writeData(w, student)
 }
 

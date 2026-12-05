@@ -1,42 +1,105 @@
 <nav-bar title="我的" />
 
 <view class="page me-page">
-    <view wx:if="{{loading}}" class="loading-wrap">正在加载账户信息…</view>
+    <view wx:if="{{loading}}" class="loading-wrap">正在加载你的小窝…</view>
 
     <block wx:elif="{{profile}}">
-        <view class="card profile-card">
+        <!-- 个人名片（点击编辑头像与昵称） -->
+        <view class="profile-hero" hover-class="tap-press" bindtap="goProfile">
             <image wx:if="{{profile.avatar}}" class="profile-avatar" src="{{profile.avatar}}" mode="aspectFill" />
             <view wx:else class="profile-avatar profile-avatar-fallback">{{profileInitial}}</view>
             <view class="grow">
-                <view class="profile-name">{{profile.name}}</view>
-                <view class="profile-phone">{{profile.phoneMask}} · {{profile.verified ? '已实名' : '未实名'}}</view>
-                <view class="profile-edit" bindtap="goProfile">编辑昵称与头像 <text class="profile-edit-arrow">›</text></view>
-                <view class="profile-id">账号 {{profile.id}}</view>
+                <view class="row name-row">
+                    <text class="profile-name">{{profile.name}}</text>
+                    <text wx:if="{{profile.verified}}" class="verified">已实名</text>
+                </view>
+                <view class="tiny muted profile-phone">{{profile.phoneMask || '邻宠好友'}} · 编辑头像与昵称 ›</view>
             </view>
             <view class="profile-stat">
-                <view class="profile-count">{{profile.completedOrders}}</view>
-                <view class="tiny muted">完成订单</view>
+                <view class="profile-count tabular">{{profile.completedOrders}}</view>
+                <view class="tiny muted">安心完单</view>
             </view>
         </view>
 
-        <view class="switch-card" bindtap="switchStudent">
-            <view class="switch-icon">⇄</view>
+        <!-- 我的毛孩子管理模块（放在「我的」中，首页只展示状态与每日贴士） -->
+        <view class="card manage-card">
+            <view class="between manage-head">
+                <view class="row manage-title-row">
+                    <image class="manage-icon" src="/assets/icons/paw.svg" mode="aspectFit" />
+                    <text class="manage-title">我的毛孩子</text>
+                </view>
+                <view class="add-pet-pill" hover-class="tap-press" bindtap="goAddPet">＋ 添加我的宠物</view>
+            </view>
+
+            <view wx:if="{{pets.length}}" class="pet-list">
+                <view class="pet-item" wx:for="{{pets}}" wx:key="id">
+                    <image class="pet-item-img" src="{{item.image}}" mode="aspectFill" />
+                    <view class="grow">
+                        <view class="row pet-item-top">
+                            <text class="small bold">{{item.name}}</text>
+                            <text class="pet-species-tag">{{item.species === '狗' ? '汪星人' : '喵星人'}}</text>
+                        </view>
+                        <view class="tiny muted">{{item.breed || item.species}} · {{item.age || '年龄未填'}}</view>
+                        <view wx:if="{{item.flags && item.flags.length}}" class="pet-flags">
+                            <text class="pet-flag" wx:for="{{item.flags}}" wx:for-item="f" wx:key="*this">{{f}}</text>
+                        </view>
+                    </view>
+                </view>
+            </view>
+
+            <view wx:else class="empty-pet-box" hover-class="tap-press" bindtap="goAddPet">
+                <view class="small bold">还没有添加毛孩子名片</view>
+                <view class="tiny muted empty-pet-desc">添加后首页会自动按猫/狗和天气推送每日照护贴士</view>
+            </view>
+        </view>
+
+        <!-- 地址管理模块（放在「我的」中，驱动首页 5km → 10km 智能匹配与每日天气） -->
+        <view class="card manage-card">
+            <view class="between manage-head">
+                <view class="row manage-title-row">
+                    <image class="manage-icon" src="/assets/icons/pin.svg" mode="aspectFit" />
+                    <text class="manage-title">地址管理</text>
+                </view>
+                <text class="edit-link" bindtap="openAddressSheet">{{address ? '修改地址 ›' : '去设置 ›'}}</text>
+            </view>
+
+            <view class="drawer-trigger address-preview" bindtap="openAddressSheet">
+                <view class="drawer-trigger-icon">
+                    <image class="drawer-trigger-svg" src="/assets/icons/pin.svg" mode="aspectFit" />
+                </view>
+                <view class="grow">
+                    <view class="small bold">{{address ? (address.locationName || address.community) : '尚未设置默认服务地址'}}</view>
+                    <view class="tiny muted">
+                        {{address ? (address.detail + ' · 匹配优先 5km，自动扩至 10km') : '设置后系统将按你的地址和距离智能匹配 5 位宠护师'}}
+                    </view>
+                </view>
+                <text class="drawer-trigger-arrow">{{address ? '编辑 ›' : '添加 ›'}}</text>
+            </view>
+        </view>
+
+        <!-- 切换宠护师身份 -->
+        <view class="switch-card" hover-class="tap-press" bindtap="switchStudent">
+            <view class="switch-icon-box">
+                <image class="switch-svg" src="/assets/icons/paw-sage.svg" mode="aspectFit" />
+            </view>
             <view class="grow">
-                <view class="switch-title">切换为学生接单身份</view>
-                <view class="switch-desc">已通过认证的学生可在空闲时间接单</view>
+                <view class="small bold switch-title">切换到邻里宠护师端</view>
+                <view class="tiny switch-desc">18+ 实名即可接单 · 早鸟前 10 单 0 佣金</view>
             </view>
             <text class="switch-arrow">›</text>
         </view>
 
+        <!-- 账户与安全设置 -->
         <view class="card menu-card">
             <view
                 wx:for="{{menu}}"
                 wx:key="label"
                 class="menu-item"
+                hover-class="tap-press"
                 data-label="{{item.label}}"
                 bindtap="onMenu"
             >
-                <view class="menu-icon">{{item.icon}}</view>
+                <view class="menu-dot"></view>
                 <view class="grow">
                     <view class="menu-label">{{item.label}}</view>
                     <view wx:if="{{item.desc}}" class="tiny muted menu-desc">{{item.desc}}</view>
@@ -45,9 +108,56 @@
             </view>
         </view>
 
-        <view class="policy-note">♡ 平台不提供医疗服务，仅限非医疗类室内照护</view>
-        <view class="version">上门喂宠 · 区域竞价 V1.0 试点</view>
+        <view class="policy-note">邻宠到家 · 仅提供非医疗类上门喂养与陪伴照护</view>
     </block>
+</view>
+
+<!-- 地址管理抽屉 -->
+<view wx:if="{{showAddressSheet}}" class="sheet-mask" bindtap="closeAddressSheet">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">管理我的服务地址</text>
+            <view class="sheet-close" bindtap="closeAddressSheet">×</view>
+        </view>
+        <view class="tiny muted sheet-intro">匹配宠护师时会按此地址优先查 5km 内、再扩至 10km；详细门牌仅在确认预约后向宠护师展示。</view>
+
+        <view class="location-actions">
+            <view class="drawer-trigger loc-pick-row {{addrLatitude ? 'loc-pick-done' : ''}}" bindtap="chooseMapLocation">
+                <view class="drawer-trigger-icon">
+                    <image class="drawer-trigger-svg" src="/assets/icons/pin.svg" mode="aspectFit" />
+                </view>
+                <view class="grow">
+                    <view class="small bold">{{addrLocationName || '点击在地图上选择小区位置'}}</view>
+                    <view class="tiny muted">{{addrLatitude ? '已获取精确坐标，可按距离精准匹配' : '用于计算与附近宠护师的实际距离'}}</view>
+                </view>
+                <text class="drawer-trigger-arrow">{{addrLatitude ? '重选 ›' : '选点 ›'}}</text>
+            </view>
+            <view class="quick-gps" hover-class="tap-press" bindtap="useCurrentGPS">或直接使用当前手机定位 ›</view>
+        </view>
+
+        <view class="field-prompt">小区 / 位置名称</view>
+        <input
+            class="soft-field"
+            maxlength="60"
+            value="{{addrCommunity}}"
+            data-field="addrCommunity"
+            bindinput="onAddrInput"
+            placeholder="比如：万柳书院 / 融泽嘉园"
+        />
+
+        <view class="field-prompt">详细门牌（仅向确认后的宠护师短期开放）</view>
+        <input
+            class="soft-field"
+            maxlength="120"
+            value="{{addrDetail}}"
+            data-field="addrDetail"
+            bindinput="onAddrInput"
+            placeholder="比如：3 号楼 2 单元 401"
+        />
+
+        <button class="btn-primary save-addr-btn" loading="{{savingAddress}}" disabled="{{savingAddress}}" bindtap="saveAddress">保存服务地址</button>
+    </view>
 </view>
 
 <tab-bar role="owner" active="me" />

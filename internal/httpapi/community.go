@@ -21,12 +21,33 @@ const machineMediaURLTTL = 15 * time.Minute
 
 func (s *Server) communityPosts(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(query(r, "limit", "20"))
-	feed, err := s.store.CommunityPosts(currentUser(r).ID, query(r, "cursor", ""), limit)
+	feed, err := s.store.CommunityPostsFiltered(currentUser(r).ID, query(r, "cursor", ""), query(r, "mood", ""), limit)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	s.writeData(w, feed)
+}
+
+func (s *Server) communityPostDetail(w http.ResponseWriter, r *http.Request) {
+	post, err := s.store.CommunityPostByID(r.PathValue("id"), currentUser(r).ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeData(w, post)
+}
+
+func (s *Server) hugCommunityPost(w http.ResponseWriter, r *http.Request) {
+	count, hugged, err := s.store.ToggleCommunityPostHug(r.PathValue("id"), currentUser(r).ID, s.now())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeData(w, map[string]any{
+		"hugCount":   count,
+		"huggedByMe": hugged,
+	})
 }
 
 func (s *Server) createCommunityPost(w http.ResponseWriter, r *http.Request) {

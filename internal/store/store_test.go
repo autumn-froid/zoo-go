@@ -358,9 +358,8 @@ func TestStudentVerificationRejectsDuplicateCHSICode(t *testing.T) {
 	}
 }
 
-func TestExpiredStudentVerificationCannotBid(t *testing.T) {
+func TestExpiredStudentVerificationRevokesCollegeBadge(t *testing.T) {
 	st := newTestStore(t)
-	owner := createTestUser(t, st, "任务主人")
 	student := createTestUser(t, st, "过期学生")
 	now := time.Now()
 	request := domain.SubmitStudentVerificationRequest{
@@ -377,14 +376,15 @@ func TestExpiredStudentVerificationCannotBid(t *testing.T) {
 	if err := st.ApproveStudentVerification(applications[0].ID, "reviewer", now.Add(time.Hour), now); err != nil {
 		t.Fatalf("ApproveStudentVerification() error = %v", err)
 	}
-	pet := createTestPet(t, st, owner.ID)
-	task := publishTestTask(t, st, owner.ID, pet.ID)
-	bidRequest := testBidRequest(student.ID, 5000)
-	bidRequest.Message = "可以按时上门"
-	_, err = st.SubmitBid(task.ID, bidRequest, now.Add(2*time.Hour))
-	var appErr *AppError
-	if !errors.As(err, &appErr) || appErr.Code != "FORBIDDEN" {
-		t.Fatalf("expired bid error = %v", err)
+	afterExpiry, err := st.StudentProfileAt(student.ID, now.Add(2*time.Hour))
+	if err != nil {
+		t.Fatalf("StudentProfileAt() error = %v", err)
+	}
+	if afterExpiry.VerificationStatus != domain.StudentExpired || afterExpiry.Verified {
+		t.Fatalf("expected expired college badge, got %+v", afterExpiry)
+	}
+	if contains(afterExpiry.Badges, domain.BadgeCollegeVerified) {
+		t.Fatalf("expired student still has college badge: %+v", afterExpiry.Badges)
 	}
 }
 
@@ -604,7 +604,7 @@ func TestPaymentAndFulfillmentLifecycle(t *testing.T) {
 	}
 	notice := domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-txn-payment-lifecycle",
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: time.Now(),
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: time.Now(),
 	}
 	for range 8 {
 		paid, late, err := st.ApplyPaymentNotice(notice, time.Now())
@@ -664,7 +664,7 @@ func TestPaymentAndFulfillmentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StudentEarnings() error = %v", err)
 	}
-	if earnings.AvailableFen != 4050 || earnings.CompletedOrders != 1 {
+	if earnings.AvailableFen != 3825 || earnings.CompletedOrders != 1 {
 		t.Fatalf("unexpected earnings: %+v", earnings)
 	}
 }
@@ -780,7 +780,7 @@ func TestLatePaymentBecomesRefundInsteadOfBooking(t *testing.T) {
 	lateAt := awarded.PayDeadlineAt.Add(time.Minute)
 	notice := domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-late-transaction",
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: lateAt,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: lateAt,
 	}
 	view, late, err := st.ApplyPaymentNotice(notice, lateAt)
 	if err != nil {
@@ -798,14 +798,14 @@ func TestLatePaymentBecomesRefundInsteadOfBooking(t *testing.T) {
 	if _, _, err := st.StartRefund(view.Refund.ID, "admin", lateAt); err != nil {
 		t.Fatalf("StartRefund() error = %v", err)
 	}
-	refund, err := st.ApplyRefundResult(view.Refund.ID, "wx-refund-late", domain.RefundSucceeded, 4500, lateAt, lateAt)
+	refund, err := st.ApplyRefundResult(view.Refund.ID, "wx-refund-late", domain.RefundSucceeded, attempt.AmountFen, lateAt, lateAt)
 	if err != nil {
 		t.Fatalf("ApplyRefundResult() error = %v", err)
 	}
 	if refund.Status != domain.RefundSucceeded {
 		t.Fatalf("refund status = %s", refund.Status)
 	}
-	again, err := st.ApplyRefundResult(view.Refund.ID, "wx-refund-late", domain.RefundSucceeded, 4500, lateAt, lateAt.Add(time.Second))
+	again, err := st.ApplyRefundResult(view.Refund.ID, "wx-refund-late", domain.RefundSucceeded, attempt.AmountFen, lateAt, lateAt.Add(time.Second))
 	if err != nil || again.Status != domain.RefundSucceeded {
 		t.Fatalf("duplicate successful refund callback: refund=%+v err=%v", again, err)
 	}
@@ -851,7 +851,7 @@ func TestLatePaymentForOldOrderDoesNotConflictWithNewAward(t *testing.T) {
 	lateAt := expireAt.Add(time.Minute)
 	view, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: oldPayment.OutTradeNo, TransactionID: "wx-late-old-order",
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: lateAt,
+		TradeState: "SUCCESS", AmountFen: oldPayment.AmountFen, SuccessAt: lateAt,
 	}, lateAt)
 	if err != nil {
 		t.Fatalf("ApplyPaymentNotice(old) error = %v", err)
@@ -897,7 +897,7 @@ func TestPaymentRejectsWrongAmountAndDuplicateTransaction(t *testing.T) {
 		t.Fatal("ApplyPaymentNotice() accepted a wrong amount")
 	}
 	valid := wrongAmount
-	valid.AmountFen = 4500
+	valid.AmountFen = attempt.AmountFen
 	if _, _, err := st.ApplyPaymentNotice(valid, time.Now()); err != nil {
 		t.Fatalf("ApplyPaymentNotice() error = %v", err)
 	}
@@ -928,7 +928,7 @@ func TestOwnerRefundRequestAndFailureRestoresBooking(t *testing.T) {
 	}
 	if _, _, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-refund-normal",
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: time.Now(),
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: time.Now(),
 	}, time.Now()); err != nil {
 		t.Fatalf("ApplyPaymentNotice() error = %v", err)
 	}

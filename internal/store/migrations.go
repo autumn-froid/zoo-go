@@ -116,6 +116,91 @@ func (s *Store) migrateLocationSchema() error {
 	return nil
 }
 
+func (s *Store) migrateMarketplaceV2Schema() error {
+	columns := []struct {
+		table      string
+		name       string
+		definition string
+	}{
+		{"users", "intro", `ALTER TABLE users ADD COLUMN intro TEXT NOT NULL DEFAULT ''`},
+		{"users", "early_bird", `ALTER TABLE users ADD COLUMN early_bird INTEGER NOT NULL DEFAULT 0`},
+		{"users", "early_bird_quota", `ALTER TABLE users ADD COLUMN early_bird_quota INTEGER NOT NULL DEFAULT 10`},
+		{"users", "early_bird_used", `ALTER TABLE users ADD COLUMN early_bird_used INTEGER NOT NULL DEFAULT 0`},
+		{"users", "accepted_categories_json", `ALTER TABLE users ADD COLUMN accepted_categories_json TEXT NOT NULL DEFAULT '["FEEDING","WALKING"]'`},
+		{"users", "max_dog_weight_kg", `ALTER TABLE users ADD COLUMN max_dog_weight_kg REAL NOT NULL DEFAULT 15`},
+		{"tasks", "pet_ids_json", `ALTER TABLE tasks ADD COLUMN pet_ids_json TEXT NOT NULL DEFAULT '[]'`},
+		{"tasks", "pets_snapshot", `ALTER TABLE tasks ADD COLUMN pets_snapshot TEXT NOT NULL DEFAULT '[]'`},
+		{"tasks", "service_category", `ALTER TABLE tasks ADD COLUMN service_category TEXT NOT NULL DEFAULT 'FEEDING'`},
+		{"tasks", "visit_days", `ALTER TABLE tasks ADD COLUMN visit_days INTEGER NOT NULL DEFAULT 1`},
+		{"tasks", "walk_duration_min", `ALTER TABLE tasks ADD COLUMN walk_duration_min INTEGER NOT NULL DEFAULT 0`},
+		{"tasks", "dog_weight_kg", `ALTER TABLE tasks ADD COLUMN dog_weight_kg REAL NOT NULL DEFAULT 0`},
+		{"tasks", "target_sitter_id", `ALTER TABLE tasks ADD COLUMN target_sitter_id TEXT NOT NULL DEFAULT ''`},
+		{"orders", "service_category", `ALTER TABLE orders ADD COLUMN service_category TEXT NOT NULL DEFAULT 'FEEDING'`},
+		{"orders", "base_amount_fen", `ALTER TABLE orders ADD COLUMN base_amount_fen INTEGER NOT NULL DEFAULT 0`},
+		{"orders", "owner_fee_fen", `ALTER TABLE orders ADD COLUMN owner_fee_fen INTEGER NOT NULL DEFAULT 0`},
+		{"orders", "sitter_fee_fen", `ALTER TABLE orders ADD COLUMN sitter_fee_fen INTEGER NOT NULL DEFAULT 0`},
+		{"orders", "fee_rule_snapshot", `ALTER TABLE orders ADD COLUMN fee_rule_snapshot TEXT NOT NULL DEFAULT ''`},
+		{"orders", "version", `ALTER TABLE orders ADD COLUMN version INTEGER NOT NULL DEFAULT 1`},
+		{"task_visits", "arrive_photo", `ALTER TABLE task_visits ADD COLUMN arrive_photo TEXT NOT NULL DEFAULT ''`},
+		{"task_visits", "leave_photo", `ALTER TABLE task_visits ADD COLUMN leave_photo TEXT NOT NULL DEFAULT ''`},
+		{"task_visits", "leave_lat", `ALTER TABLE task_visits ADD COLUMN leave_lat REAL NOT NULL DEFAULT 0`},
+		{"task_visits", "leave_lng", `ALTER TABLE task_visits ADD COLUMN leave_lng REAL NOT NULL DEFAULT 0`},
+		{"task_visits", "arrive_distance_m", `ALTER TABLE task_visits ADD COLUMN arrive_distance_m INTEGER NOT NULL DEFAULT 0`},
+		{"task_visits", "leave_distance_m", `ALTER TABLE task_visits ADD COLUMN leave_distance_m INTEGER NOT NULL DEFAULT 0`},
+		{"task_visits", "duration_seconds", `ALTER TABLE task_visits ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 0`},
+		{"settlement_records", "withdrawal_id", `ALTER TABLE settlement_records ADD COLUMN withdrawal_id TEXT NOT NULL DEFAULT ''`},
+		{"identity_verifications", "biz_token", `ALTER TABLE identity_verifications ADD COLUMN biz_token TEXT NOT NULL DEFAULT ''`},
+		{"identity_verifications", "face_verify_url", `ALTER TABLE identity_verifications ADD COLUMN face_verify_url TEXT NOT NULL DEFAULT ''`},
+		{"identity_verifications", "provider_result_json", `ALTER TABLE identity_verifications ADD COLUMN provider_result_json TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		exists, err := tableHasColumn(s.db, column.table, column.name)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		if _, err := s.db.Exec(column.definition); err != nil {
+			return err
+		}
+	}
+	// Backfill legacy orders so accounting invariants hold across upgraded databases.
+	if _, err := s.db.Exec(`
+		UPDATE orders
+		SET base_amount_fen = amount_fen,
+		    owner_fee_fen = 0,
+		    sitter_fee_fen = fee_fen
+		WHERE base_amount_fen = 0 AND amount_fen > 0
+	`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_orders_pair_status ON orders(owner_id, student_id, status)`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`
+		CREATE TABLE IF NOT EXISTS withdrawal_requests (
+			id TEXT PRIMARY KEY,
+			sitter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			amount_fen INTEGER NOT NULL CHECK (amount_fen > 0),
+			fee_fen INTEGER NOT NULL DEFAULT 0 CHECK (fee_fen >= 0),
+			net_amount_fen INTEGER NOT NULL CHECK (net_amount_fen > 0),
+			channel TEXT NOT NULL DEFAULT 'WECHAT_CHANGE',
+			status TEXT NOT NULL DEFAULT 'PENDING',
+			settlement_ids_json TEXT NOT NULL DEFAULT '[]',
+			channel_order_id TEXT NOT NULL DEFAULT '',
+			note TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			processed_at TEXT,
+			updated_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_withdrawals_sitter ON withdrawal_requests(sitter_id, created_at DESC);
+	`); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (s *Store) migrateCommunitySchema() error {
 	columns := []struct {
 		name       string
@@ -128,6 +213,13 @@ func (s *Store) migrateCommunitySchema() error {
 		{"review_note", `ALTER TABLE community_posts ADD COLUMN review_note TEXT NOT NULL DEFAULT ''`, false},
 		{"reviewed_by", `ALTER TABLE community_posts ADD COLUMN reviewed_by TEXT NOT NULL DEFAULT ''`, false},
 		{"reviewed_at", `ALTER TABLE community_posts ADD COLUMN reviewed_at TEXT NOT NULL DEFAULT ''`, false},
+		{"mood", `ALTER TABLE community_posts ADD COLUMN mood TEXT NOT NULL DEFAULT 'DAILY'`, false},
+		{"pet_id", `ALTER TABLE community_posts ADD COLUMN pet_id TEXT NOT NULL DEFAULT ''`, false},
+		{"pet_name", `ALTER TABLE community_posts ADD COLUMN pet_name TEXT NOT NULL DEFAULT ''`, false},
+		{"pet_breed", `ALTER TABLE community_posts ADD COLUMN pet_breed TEXT NOT NULL DEFAULT ''`, false},
+		{"milestone_text", `ALTER TABLE community_posts ADD COLUMN milestone_text TEXT NOT NULL DEFAULT ''`, false},
+		{"visibility", `ALTER TABLE community_posts ADD COLUMN visibility TEXT NOT NULL DEFAULT 'PUBLIC'`, false},
+		{"hug_count", `ALTER TABLE community_posts ADD COLUMN hug_count INTEGER NOT NULL DEFAULT 0`, false},
 	}
 	addedStatus := false
 	for _, column := range columns {
@@ -160,6 +252,39 @@ func (s *Store) migrateCommunitySchema() error {
 	_, err = s.db.Exec(`
 		CREATE INDEX IF NOT EXISTS idx_community_author_created
 		ON community_posts(author_id, created_at)
+	`)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		CREATE TABLE IF NOT EXISTS community_post_hugs (
+			post_id TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			PRIMARY KEY (post_id, user_id)
+		)
+	`)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		CREATE TABLE IF NOT EXISTS pet_daily_tips (
+			pet_id TEXT NOT NULL,
+			tip_date TEXT NOT NULL,
+			owner_id TEXT NOT NULL,
+			pet_name TEXT NOT NULL DEFAULT '',
+			species TEXT NOT NULL DEFAULT '',
+			weather TEXT NOT NULL DEFAULT '',
+			temperature_c INTEGER NOT NULL DEFAULT 0,
+			humidity_pct INTEGER NOT NULL DEFAULT 0,
+			title TEXT NOT NULL,
+			tip TEXT NOT NULL,
+			tags_json TEXT NOT NULL DEFAULT '[]',
+			model TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (pet_id, tip_date)
+		)
 	`)
 	return err
 }
@@ -336,9 +461,9 @@ func (s *Store) rebuildStudentSlots() error {
 		return err
 	}
 	rows, err := tx.Query(`
-		SELECT o.id, o.student_id, t.start_at, t.time_window, t.order_id
+		SELECT o.id, o.student_id, t.start_at, t.time_window, t.visit_days, t.order_id
 		FROM orders o JOIN tasks t ON t.id = o.task_id
-		WHERE ` + liveSlotOrderPredicate + `
+		WHERE (` + liveSlotOrderPredicate + `) OR (o.status = 'DISPUTED' AND t.order_id = o.id)
 		ORDER BY CASE WHEN o.status = 'REFUNDING' THEN 1 ELSE 0 END, t.start_at ASC, o.created_at ASC
 	`)
 	if err != nil {
@@ -349,12 +474,13 @@ func (s *Store) rebuildStudentSlots() error {
 		studentID   string
 		startAt     string
 		timeWindow  string
+		visitDays   int
 		taskOrderID string
 	}
 	reservations := []reservation{}
 	for rows.Next() {
 		var item reservation
-		if err := rows.Scan(&item.orderID, &item.studentID, &item.startAt, &item.timeWindow, &item.taskOrderID); err != nil {
+		if err := rows.Scan(&item.orderID, &item.studentID, &item.startAt, &item.timeWindow, &item.visitDays, &item.taskOrderID); err != nil {
 			rows.Close()
 			return err
 		}
@@ -365,7 +491,7 @@ func (s *Store) rebuildStudentSlots() error {
 	}
 	now := timestamp(time.Now())
 	for _, item := range reservations {
-		if err := reserveStudentSlotsTx(tx, item.orderID, item.studentID, parseTimestamp(item.startAt), item.timeWindow, now); err != nil {
+		if err := reserveStudentSlotsMultiDayTx(tx, item.orderID, item.studentID, parseTimestamp(item.startAt), item.timeWindow, item.visitDays, now); err != nil {
 			// A per-order reservation conflict means corrupt/duplicate live
 			// data (or a task rebind race). Skipping it keeps the API usable;
 			// real SQL errors still abort startup below.
@@ -386,19 +512,29 @@ func (s *Store) rebuildStudentSlots() error {
 }
 
 func reserveStudentSlotsTx(tx *sql.Tx, orderID, studentID string, startAt time.Time, timeWindow, now string) error {
-	slots, err := reservationSlots(startAt, timeWindow)
-	if err != nil {
-		return err
+	return reserveStudentSlotsMultiDayTx(tx, orderID, studentID, startAt, timeWindow, 1, now)
+}
+
+func reserveStudentSlotsMultiDayTx(tx *sql.Tx, orderID, studentID string, startAt time.Time, timeWindow string, visitDays int, now string) error {
+	if visitDays < 1 {
+		visitDays = 1
 	}
-	for _, slot := range slots {
-		if _, err := tx.Exec(`
-			INSERT INTO student_slots(student_id, slot_at, order_id, created_at)
-			VALUES(?, ?, ?, ?)
-		`, studentID, slot, orderID, now); err != nil {
-			if strings.Contains(strings.ToLower(err.Error()), "unique") {
-				return conflict("该学生当前时段已有其他有效订单")
-			}
+	for day := 0; day < visitDays; day++ {
+		dayStart := startAt.AddDate(0, 0, day)
+		slots, err := reservationSlots(dayStart, timeWindow)
+		if err != nil {
 			return err
+		}
+		for _, slot := range slots {
+			if _, err := tx.Exec(`
+				INSERT INTO student_slots(student_id, slot_at, order_id, created_at)
+				VALUES(?, ?, ?, ?)
+			`, studentID, slot, orderID, now); err != nil {
+				if strings.Contains(strings.ToLower(err.Error()), "unique") {
+					return conflict("该宠护师在预约时段内已有其他有效订单")
+				}
+				return err
+			}
 		}
 	}
 	return nil

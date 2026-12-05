@@ -123,11 +123,14 @@ func (s *Server) mediaHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 var mediaStructFields = map[string]bool{
-	"Avatar":       true,
-	"Image":        true,
-	"Images":       true,
-	"Photos":       true,
-	"AuthorAvatar": true,
+	"Avatar":        true,
+	"Image":         true,
+	"Images":        true,
+	"Photos":        true,
+	"AuthorAvatar":  true,
+	"ArrivePhoto":   true,
+	"LeavePhoto":    true,
+	"ProcessPhotos": true,
 }
 
 var mediaMapFields = map[string]bool{

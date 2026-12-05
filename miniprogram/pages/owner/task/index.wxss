@@ -43,11 +43,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 28rpx;
-    padding: 22rpx 28rpx;
-    border-radius: 24rpx;
-    color: #ffffff;
-    background: linear-gradient(100deg, #f97316, #f59e0b);
+    margin-top: 24rpx;
+    padding: 24rpx 28rpx;
+    border-radius: 28rpx;
+    color: #a86b22;
+    background: #fbf3e4;
     font-size: 24rpx;
 }
 
@@ -103,23 +103,23 @@
 }
 
 .bid-price {
-    color: #ea580c;
+    color: #df7a4b;
     font-size: 38rpx;
-    font-weight: 900;
+    font-weight: 800;
 }
 
 .lowest-tag {
-    color: #0d9488;
-    font-size: 19rpx;
+    color: #4e8a6e;
+    font-size: 22rpx;
 }
 
 .bid-message {
     margin-top: 18rpx;
-    padding: 16rpx 18rpx;
-    border-radius: 16rpx;
-    color: #6b7280;
-    background: #f7f5f2;
-    font-size: 22rpx;
+    padding: 18rpx 20rpx;
+    border-radius: 20rpx;
+    color: #6f635b;
+    background: #faf6f0;
+    font-size: 23rpx;
     line-height: 1.5;
 }
 
@@ -159,9 +159,9 @@
 }
 
 .pay-amount {
-    color: #ea580c;
+    color: #df7a4b;
     font-size: 40rpx;
-    font-weight: 900;
+    font-weight: 800;
 }
 
 .countdown-box {

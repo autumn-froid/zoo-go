@@ -1,120 +1,184 @@
 .pet-edit-page {
-    padding-top: 20rpx;
-    padding-bottom: 50rpx;
+    padding-top: 16rpx;
 }
 
-.pet-intro {
-    padding: 24rpx 26rpx;
-    border-radius: 24rpx;
-    color: #9a3412;
-    background: #fff7ed;
-}
-
-.pet-intro-title {
-    font-size: 27rpx;
-    font-weight: 800;
-}
-
-.pet-intro-desc {
-    margin-top: 7rpx;
-    color: #b45309;
-    font-size: 21rpx;
-    line-height: 1.55;
-}
-
-.form-card {
-    margin-top: 22rpx;
-}
-
-.photo-row {
+.preview-card {
     display: flex;
     align-items: center;
-    gap: 20rpx;
+    gap: 24rpx;
+    padding: 30rpx 28rpx;
+    border-radius: 36rpx;
+    background: linear-gradient(135deg, #fbf3e4 0%, #fdf0e8 100%);
+    box-shadow: 0 12rpx 32rpx rgba(92, 68, 50, 0.08);
 }
 
-.pet-photo {
-    width: 122rpx;
-    height: 122rpx;
+.preview-avatar-wrap {
+    position: relative;
+    width: 132rpx;
+    height: 132rpx;
     flex-shrink: 0;
-    border-radius: 28rpx;
-    background: #f3f4f6;
 }
 
-.pet-photo-empty {
+.preview-avatar {
+    width: 132rpx;
+    height: 132rpx;
+    border-radius: 50%;
+    border: 6rpx solid #fffdf9;
+    background: #fffdf9;
+    box-shadow: 0 8rpx 20rpx rgba(92, 68, 50, 0.1);
+}
+
+.preview-avatar-empty {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2rpx dashed #fdba74;
-    color: #ea580c;
-    background: #fff7ed;
-    font-size: 44rpx;
 }
 
-.photo-hint {
-    margin-top: 8rpx;
-    line-height: 1.45;
+.preview-species-svg {
+    width: 68rpx;
+    height: 68rpx;
 }
 
-.photo-arrow {
-    color: #9ca3af;
-    font-size: 40rpx;
+.preview-cam-badge {
+    position: absolute;
+    right: -4rpx;
+    bottom: -4rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48rpx;
+    height: 48rpx;
+    border-radius: 50%;
+    background: #fffdf9;
+    box-shadow: 0 4rpx 12rpx rgba(92, 68, 50, 0.14);
 }
 
-.field-divider {
-    height: 1rpx;
-    margin: 26rpx 0;
-    background: #f0f1f3;
+.preview-cam-svg {
+    width: 28rpx;
+    height: 28rpx;
 }
 
-.form-label {
-    margin-bottom: 12rpx;
-    font-size: 26rpx;
+.preview-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8rpx;
+}
+
+.preview-name-row {
+    gap: 12rpx;
+}
+
+.preview-name {
+    max-width: 280rpx;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #2e2622;
+    font-size: 34rpx;
     font-weight: 700;
 }
 
-.field-gap {
-    margin-top: 28rpx;
+.preview-species-pill {
+    padding: 4rpx 14rpx;
+    border-radius: 999rpx;
+    background: rgba(255, 253, 249, 0.85);
+    color: #b95a30;
+    font-size: 22rpx;
+    font-weight: 600;
 }
 
-.required {
-    color: #ea580c;
+.preview-meta {
+    margin-top: 2rpx;
 }
 
-.field-input {
-    height: 82rpx;
-    padding: 0 22rpx;
-    border: 1rpx solid #e5e7eb;
-    border-radius: 18rpx;
-    background: #fafafa;
-    font-size: 27rpx;
+.preview-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8rpx;
+    margin-top: 4rpx;
 }
 
-.field-grid {
+.preview-flag {
+    padding: 4rpx 14rpx;
+    border-radius: 999rpx;
+    background: rgba(255, 253, 249, 0.9);
+    color: #6f635b;
+    font-size: 22rpx;
+    font-weight: 600;
+}
+
+.preview-hint {
+    color: #a86b22;
+}
+
+.group-card {
+    margin-top: 26rpx;
+}
+
+.group-title {
+    color: #2e2622;
+    font-size: 30rpx;
+    font-weight: 700;
+    margin-bottom: 20rpx;
+}
+
+.species-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18rpx;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16rpx;
 }
 
-.field-cell {
-    min-width: 0;
+.species-card {
+    display: flex;
+    align-items: center;
+    gap: 16rpx;
+    padding: 22rpx 20rpx;
+    border-radius: 26rpx;
+    background: #f3ece2;
+    transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.note-input {
-    width: 100%;
-    min-height: 190rpx;
-    padding: 20rpx;
-    border: 1rpx solid #e5e7eb;
-    border-radius: 18rpx;
-    background: #fafafa;
+.species-card-active {
+    background: #fdf0e8;
+    box-shadow: inset 0 0 0 2rpx rgba(223, 122, 75, 0.55);
+}
+
+.species-card-sage {
+    background: #edf5f0;
+    box-shadow: inset 0 0 0 2rpx rgba(78, 138, 110, 0.55);
+}
+
+.species-svg {
+    width: 56rpx;
+    height: 56rpx;
+    flex-shrink: 0;
+}
+
+.field-block {
+    margin-top: 30rpx;
+}
+
+.field-prompt {
+    color: #2e2622;
+    font-size: 27rpx;
+    font-weight: 700;
+    margin-bottom: 14rpx;
+}
+
+.quick-chips {
+    margin-bottom: 14rpx;
+}
+
+.soft-field-sub {
+    padding: 20rpx 26rpx;
     font-size: 26rpx;
-    line-height: 1.6;
 }
 
 .note-count {
-    margin-top: 8rpx;
+    margin-top: 10rpx;
     text-align: right;
 }
 
 .submit-button {
-    margin-top: 30rpx;
+    margin-top: 36rpx;
 }

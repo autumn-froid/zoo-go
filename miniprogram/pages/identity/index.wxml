@@ -8,9 +8,23 @@
             <view class="status-icon success">✓</view>
             <view class="status-title">实名认证已通过</view>
             <view class="status-desc">{{verification.realName}} · {{verification.idNumberMasked}}</view>
-            <view class="tiny muted status-meta">认证时间 {{verification.verifiedAt || verification.reviewedAt}}</view>
+            <view class="tiny muted status-meta">
+                {{verification.provider === 'TENCENT_FACEID' ? '腾讯云慧眼公安库 1:1 人脸核身通过' : '实名核验已通过'}}
+                {{verification.verifiedAt ? ' · ' + verification.verifiedAt : ''}}
+            </view>
         </view>
         <view class="privacy-card">身份证件号码已加密存储，仅在实名核验、风控和争议处理时按最小权限访问。</view>
+    </block>
+
+    <block wx:elif="{{isPendingFaceId}}">
+        <view class="card status-card">
+            <view class="status-icon pending">◷</view>
+            <view class="status-title">等待完成腾讯云慧眼人脸核身</view>
+            <view class="status-desc">{{verification.realName}} · {{verification.idNumberMasked}}</view>
+            <view class="tiny muted status-meta">完成活体检测与公安库比对后返回本页，系统将秒级自动解锁实名状态。</view>
+            <button class="btn-primary submit-button" loading="{{checkingFaceId}}" disabled="{{checkingFaceId}}" bindtap="queryFaceIdResult">已完成人脸核身，查询结果</button>
+            <button class="btn-secondary retry-button" bindtap="relaunchFaceId">重新打开慧眼人脸核身</button>
+        </view>
     </block>
 
     <block wx:elif="{{isPending}}">
@@ -29,8 +43,17 @@
         </view>
 
         <view class="card form-card">
-            <view class="form-title">提交实名资料</view>
-            <view class="form-desc">用于确认交易双方真实身份、账号安全和争议处理。身份证件号码只在服务端加密保存，不以明文落库。</view>
+            <view class="between">
+                <view class="form-title">提交实名资料</view>
+                <text class="provider-pill {{faceIdEnabled ? 'provider-pill-live' : ''}}">
+                    {{faceIdEnabled ? '腾讯云慧眼人脸核身' : '实名核验通道'}}
+                </text>
+            </view>
+            <view class="form-desc">
+                {{faceIdEnabled
+                    ? '对接腾讯云慧眼（公安部权威库 + 活体人脸 1:1 比对），确认本人真实入户，服务端不留存人脸与证件原图。'
+                    : '用于确认交易双方真实身份、账号安全和争议处理。身份证件号码只在服务端加密保存，不以明文落库。'}}
+            </view>
 
             <view class="form-label">真实姓名</view>
             <input class="identity-input" maxlength="40" value="{{realName}}" data-field="realName" bindinput="onFieldInput" placeholder="须与身份证件一致" />
@@ -44,12 +67,14 @@
             </scroll-view>
             <checkbox-group bindchange="onAgreementChange">
                 <label class="consent-row">
-                    <checkbox value="agreed" checked="{{agreed}}" color="#0f766e" />
+                    <checkbox value="agreed" checked="{{agreed}}" color="#4e8a6e" />
                     <text>我已阅读并同意上述实名核验授权说明</text>
                 </label>
             </checkbox-group>
 
-            <button class="btn-primary submit-button" loading="{{submitting}}" disabled="{{submitting || !agreed}}" bindtap="submit">提交核验</button>
+            <button class="btn-primary submit-button" loading="{{submitting}}" disabled="{{submitting || !agreed}}" bindtap="submit">
+                {{faceIdEnabled ? '拉起腾讯云慧眼人脸核身' : '提交核验'}}
+            </button>
         </view>
     </block>
 

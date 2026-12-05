@@ -368,7 +368,9 @@ func TestAuthenticatedEndToEndAndCommunity(t *testing.T) {
 	}
 
 	awarded := api.request(t, http.MethodPost, "/v1/tasks/"+taskID+"/award", ownerToken, map[string]any{"bidId": bidID}, http.StatusOK)
-	orderID := awarded["data"].(map[string]any)["orderId"].(string)
+	awardedData := awarded["data"].(map[string]any)
+	orderID := awardedData["orderId"].(string)
+	ownerPayFen := int64(awardedData["order"].(map[string]any)["amountFen"].(float64))
 	agreementSnapshot := api.request(t, http.MethodGet, "/v1/orders/"+orderID+"/agreement", ownerToken, nil, http.StatusOK)
 	agreementData := agreementSnapshot["data"].(map[string]any)
 	if agreementData["version"] != ownerAgreementVersion || agreementData["owner"] == nil || agreementData["sitter"] == nil {
@@ -378,7 +380,7 @@ func TestAuthenticatedEndToEndAndCommunity(t *testing.T) {
 	challengeData := challenge["data"].(map[string]any)
 	if _, _, err := api.st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: challengeData["outTradeNo"].(string), TransactionID: "wx-e2e-transaction",
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: time.Now(),
+		TradeState: "SUCCESS", AmountFen: ownerPayFen, SuccessAt: time.Now(),
 	}, time.Now()); err != nil {
 		t.Fatalf("ApplyPaymentNotice() error = %v", err)
 	}
@@ -953,7 +955,7 @@ func TestRefundRequestAndAdminApproval(t *testing.T) {
 	}
 	if _, _, err := api.st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-refund-http",
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: now,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: now,
 	}, now); err != nil {
 		t.Fatalf("ApplyPaymentNotice() error = %v", err)
 	}

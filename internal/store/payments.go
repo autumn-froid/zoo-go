@@ -105,7 +105,7 @@ func (s *Store) PreparePayment(orderID, ownerID string, now time.Time) (domain.P
 	return domain.PaymentAttempt{
 		ID: paymentID, OrderID: orderID, OutTradeNo: outTradeNo,
 		Description: paymentDescription(petJSON), PayerOpenID: openID,
-		AmountFen: amountFen, ExpireAt: *expireAt,
+		AmountFen: amountFen, ProfitSharing: true, ExpireAt: *expireAt,
 	}, nil
 }
 
@@ -213,6 +213,9 @@ func (s *Store) ApplyPaymentNotice(notice domain.PaymentNotice, now time.Time) (
 		affected, _ := result.RowsAffected()
 		if affected != 1 {
 			return domain.TaskView{}, false, conflict("任务状态已变化，支付需人工退款")
+		}
+		if err := s.createFrozenSettlementTx(tx, orderID, now); err != nil {
+			return domain.TaskView{}, false, err
 		}
 	}
 
