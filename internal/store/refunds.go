@@ -97,16 +97,16 @@ func (s *Store) StartRefund(refundID, reviewer string, now time.Time) (domain.Re
 		return domain.Refund{}, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var orderID, taskID, status, outTradeNo, orderStatus, taskStatus, paymentStatus, startAt string
+	var orderID, taskID, status, outTradeNo, orderStatus, taskStatus, paymentStatus, startAt, taskOrderID string
 	err = tx.QueryRow(`
 		SELECT r.order_id, o.task_id, r.status, p.out_trade_no,
-		       o.status, t.status, p.status, t.start_at
+		       o.status, t.status, p.status, t.start_at, t.order_id
 		FROM refunds r
 		JOIN orders o ON o.id = r.order_id
 		JOIN payments p ON p.id = r.payment_id
 		JOIN tasks t ON t.id = o.task_id
 		WHERE r.id = ?
-	`, refundID).Scan(&orderID, &taskID, &status, &outTradeNo, &orderStatus, &taskStatus, &paymentStatus, &startAt)
+	`, refundID).Scan(&orderID, &taskID, &status, &outTradeNo, &orderStatus, &taskStatus, &paymentStatus, &startAt, &taskOrderID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Refund{}, "", notFound("退款申请不存在")
 	}
@@ -139,11 +139,16 @@ func (s *Store) StartRefund(refundID, reviewer string, now time.Time) (domain.Re
 	if _, err := tx.Exec(`UPDATE orders SET status = 'REFUNDING' WHERE id = ? AND status = 'PAID'`, orderID); err != nil {
 		return domain.Refund{}, "", err
 	}
-	if _, err := tx.Exec(`
+	taskResult, err := tx.Exec(`
 		UPDATE tasks SET status = 'REFUNDING', version = version + 1
-		WHERE id = ? AND status = 'BOOKED'
-	`, taskID); err != nil {
+		WHERE id = ? AND status = 'BOOKED' AND order_id = ?
+	`, taskID, orderID)
+	if err != nil {
 		return domain.Refund{}, "", err
+	}
+	taskAffected, _ := taskResult.RowsAffected()
+	if paymentStatus != domain.PaymentPaidLate && (taskOrderID != orderID || taskAffected != 1) {
+		return domain.Refund{}, "", conflict("任务状态已变化")
 	}
 	refund, err := refundByIDTx(tx, refundID)
 	if err != nil {
@@ -210,13 +215,13 @@ func (s *Store) ApplyRefundResult(refundID, wechatRefundID, status string, amoun
 		`, wechatRefundID, timestamp(when), timestamp(now), refundID); err != nil {
 			return domain.Refund{}, err
 		}
-		if _, err := tx.Exec(`UPDATE orders SET status = 'REFUNDED' WHERE id = ?`, orderID); err != nil {
+		if _, err := tx.Exec(`UPDATE orders SET status = 'REFUNDED' WHERE id = ? AND status IN ('REFUNDING', 'PAID')`, orderID); err != nil {
 			return domain.Refund{}, err
 		}
 		if _, err := tx.Exec(`
 			UPDATE tasks SET status = 'CANCELLED', version = version + 1
-			WHERE id = ? AND status = 'REFUNDING'
-		`, taskID); err != nil {
+			WHERE id = ? AND order_id = ? AND status IN ('REFUNDING', 'BOOKED')
+		`, taskID, orderID); err != nil {
 			return domain.Refund{}, err
 		}
 		if err := releaseStudentSlotsTx(tx, orderID); err != nil {
@@ -240,8 +245,8 @@ func (s *Store) ApplyRefundResult(refundID, wechatRefundID, status string, amoun
 			}
 			if _, err := tx.Exec(`
 				UPDATE tasks SET status = 'BOOKED', version = version + 1
-				WHERE id = ? AND status = 'REFUNDING'
-			`, taskID); err != nil {
+				WHERE id = ? AND status = 'REFUNDING' AND order_id = ?
+			`, taskID, orderID); err != nil {
 				return domain.Refund{}, err
 			}
 		}
@@ -285,8 +290,8 @@ func (s *Store) FailRefund(refundID, message string, now time.Time) error {
 		}
 		if _, err := tx.Exec(`
 			UPDATE tasks SET status = 'BOOKED', version = version + 1
-			WHERE id = ? AND status = 'REFUNDING'
-		`, taskID); err != nil {
+			WHERE id = ? AND status = 'REFUNDING' AND order_id = ?
+		`, taskID, orderID); err != nil {
 			return err
 		}
 	}

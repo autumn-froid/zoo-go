@@ -20,6 +20,7 @@ Page({
         agreementAccepted: false,
         quoteTitle: '提交保密报价',
         navTitle: '任务详情',
+        myBidStatus: '',
     },
 
     onLoad(options) {
@@ -54,6 +55,7 @@ Page({
             ])
             const decorated = decorateTask(task)
             const verification = identity.verification || {}
+            const myBidStatus = task.myBid ? task.myBid.status : ''
             const defaultPrice = task.myBid
                 ? task.myBid.priceFen / 100
                 : task.mode === 'fixed'
@@ -66,7 +68,8 @@ Page({
                 message: task.myBid ? task.myBid.message : '',
                 quoteTitle: task.myBid ? '更新报价' : task.mode === 'fixed' ? '接受一口价' : '提交保密报价',
                 canQuote: task.status === 'BIDDING' && task.remainingSec > 0,
-                navTitle: task.status === 'BIDDING' ? '任务详情' : '任务已成交',
+                navTitle: task.status !== 'BIDDING' && myBidStatus === 'WON' ? '任务已成交' : '任务详情',
+                myBidStatus,
                 identityVerified: verification.status === 'VERIFIED',
                 agreement,
                 agreementVersion: agreement.version,
@@ -193,9 +196,10 @@ Page({
     },
 
     goFulfill() {
-        if (this.data.task.orderId) {
-            wx.navigateTo({url: `/pages/student/fulfill/index?id=${this.data.task.orderId}`})
+        if (this.data.myBidStatus !== 'WON' || !this.data.task.orderId) {
+            return
         }
+        wx.navigateTo({url: `/pages/student/fulfill/index?id=${this.data.task.orderId}`})
     },
 
     goHall() {

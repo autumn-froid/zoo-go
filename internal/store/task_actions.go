@@ -12,6 +12,24 @@ import (
 	"zoo-go/internal/geo"
 )
 
+// Transaction invariant: the store pins a single pooled connection
+// (SetMaxOpenConns(1) in NewWithOptions). An open *sql.Tx owns that connection,
+// so Store helpers that query s.db (taskByID, taskView, userByID,
+// communityPostByID, ...) must never be called while a transaction is open: they
+// would block forever waiting for the connection and deadlock the whole API.
+// Use tx-based helpers, or end the transaction first (see rollbackIdempotentTx
+// for the idempotent early-return branches).
+
+// rollbackIdempotentTx ends the current transaction before an idempotent result
+// is hydrated through s.db-based helpers. The caller's deferred rollback then
+// becomes a no-op (sql.ErrTxDone is ignored).
+func rollbackIdempotentTx(tx *sql.Tx) error {
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		return err
+	}
+	return nil
+}
+
 func (s *Store) PublishTask(req domain.PublishTaskRequest, now time.Time) (domain.TaskView, error) {
 	owner, err := s.userByID(req.OwnerID)
 	if err != nil {
@@ -272,7 +290,7 @@ func (s *Store) SubmitBid(taskID string, req domain.SubmitBidRequest, now time.T
 	}
 	rows, err := tx.Query(`
 		SELECT t.start_at FROM orders o JOIN tasks t ON t.id = o.task_id
-		WHERE o.student_id = ? AND o.status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'REFUNDING')
+		WHERE o.student_id = ? AND (`+liveSlotOrderPredicate+`)
 	`, req.StudentID)
 	if err != nil {
 		return domain.TaskView{}, err
@@ -580,6 +598,11 @@ func (s *Store) CheckIn(orderID, studentID string, now time.Time) (domain.TaskVi
 		return domain.TaskView{}, forbidden("无权操作该订单")
 	}
 	if status == domain.OrderInService || status == domain.OrderPendingConfirm || status == domain.OrderCompleted {
+		// Read-only idempotent result: release the tx connection before using
+		// s.db-based helpers (see the transaction invariant above).
+		if err := rollbackIdempotentTx(tx); err != nil {
+			return domain.TaskView{}, err
+		}
 		task, err := s.taskByID(taskID)
 		if err != nil {
 			return domain.TaskView{}, err
@@ -592,7 +615,7 @@ func (s *Store) CheckIn(orderID, studentID string, now time.Time) (domain.TaskVi
 	if _, err := tx.Exec(`UPDATE orders SET status = 'IN_SERVICE', check_in_at = ? WHERE id = ? AND status = 'PAID'`, timestamp(now), orderID); err != nil {
 		return domain.TaskView{}, err
 	}
-	if _, err := tx.Exec(`UPDATE tasks SET status = 'IN_SERVICE', version = version + 1 WHERE id = ? AND status = 'BOOKED'`, taskID); err != nil {
+	if _, err := tx.Exec(`UPDATE tasks SET status = 'IN_SERVICE', version = version + 1 WHERE id = ? AND order_id = ? AND status = 'BOOKED'`, taskID, orderID); err != nil {
 		return domain.TaskView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -623,6 +646,11 @@ func (s *Store) Complete(orderID string, req domain.CompleteRequest, now time.Ti
 		return domain.TaskView{}, forbidden("无权操作该订单")
 	}
 	if status == domain.OrderPendingConfirm || status == domain.OrderCompleted {
+		// Read-only idempotent result: release the tx connection before using
+		// s.db-based helpers (see the transaction invariant above).
+		if err := rollbackIdempotentTx(tx); err != nil {
+			return domain.TaskView{}, err
+		}
 		task, err := s.taskByID(taskID)
 		if err != nil {
 			return domain.TaskView{}, err
@@ -655,7 +683,7 @@ func (s *Store) Complete(orderID string, req domain.CompleteRequest, now time.Ti
 	if _, err := tx.Exec(`UPDATE orders SET status = 'PENDING_CONFIRM', completed_at = ? WHERE id = ? AND status = 'IN_SERVICE'`, timestamp(now), orderID); err != nil {
 		return domain.TaskView{}, err
 	}
-	if _, err := tx.Exec(`UPDATE tasks SET status = 'PENDING_CONFIRM', photos_json = ?, version = version + 1 WHERE id = ?`, marshalJSON(photos), taskID); err != nil {
+	if _, err := tx.Exec(`UPDATE tasks SET status = 'PENDING_CONFIRM', photos_json = ?, version = version + 1 WHERE id = ? AND order_id = ? AND status = 'IN_SERVICE'`, marshalJSON(photos), taskID, orderID); err != nil {
 		return domain.TaskView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -686,6 +714,11 @@ func (s *Store) Confirm(orderID, ownerID string, now time.Time) (domain.TaskView
 		return domain.TaskView{}, forbidden("无权操作该订单")
 	}
 	if status == domain.OrderCompleted {
+		// Read-only idempotent result: release the tx connection before using
+		// s.db-based helpers (see the transaction invariant above).
+		if err := rollbackIdempotentTx(tx); err != nil {
+			return domain.TaskView{}, err
+		}
 		task, err := s.taskByID(taskID)
 		if err != nil {
 			return domain.TaskView{}, err
@@ -698,7 +731,7 @@ func (s *Store) Confirm(orderID, ownerID string, now time.Time) (domain.TaskView
 	if _, err := tx.Exec(`UPDATE orders SET status = 'COMPLETED', confirmed_at = ? WHERE id = ? AND status = 'PENDING_CONFIRM'`, timestamp(now), orderID); err != nil {
 		return domain.TaskView{}, err
 	}
-	if _, err := tx.Exec(`UPDATE tasks SET status = 'COMPLETED', version = version + 1 WHERE id = ? AND status = 'PENDING_CONFIRM'`, taskID); err != nil {
+	if _, err := tx.Exec(`UPDATE tasks SET status = 'COMPLETED', version = version + 1 WHERE id = ? AND order_id = ? AND status = 'PENDING_CONFIRM'`, taskID, orderID); err != nil {
 		return domain.TaskView{}, err
 	}
 	if _, err := tx.Exec(`UPDATE users SET done_count = done_count + 1 WHERE id = (SELECT student_id FROM orders WHERE id = ?)`, orderID); err != nil {

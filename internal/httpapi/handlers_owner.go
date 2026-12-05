@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"zoo-go/internal/domain"
@@ -64,7 +65,14 @@ func (s *Server) ownerTasks(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 	user := currentUser(r)
-	role := query(r, "role", "owner")
+	role := strings.ToLower(strings.TrimSpace(query(r, "role", "owner")))
+	if role == "" {
+		role = "owner"
+	}
+	if role != "owner" && role != "student" {
+		writeError(w, &httpError{status: http.StatusBadRequest, code: "VALIDATION_ERROR", message: "角色参数无效"})
+		return
+	}
 	view, err := s.store.Task(r.PathValue("id"), user.ID, role)
 	if err != nil {
 		writeError(w, err)

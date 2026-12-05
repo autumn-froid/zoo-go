@@ -215,6 +215,14 @@ func (s *Store) Task(taskID, viewerID, role string) (domain.TaskView, error) {
 				return domain.TaskView{}, forbidden("任务距离超过接单范围，仅可查看 5 公里内任务")
 			}
 		}
+	} else {
+		allowed, err := s.canViewClosedTaskAsStudent(task, viewerID)
+		if err != nil {
+			return domain.TaskView{}, err
+		}
+		if !allowed {
+			return domain.TaskView{}, forbidden("无权查看该任务")
+		}
 	}
 	view, err := s.taskView(task, viewerID, false, true, now)
 	if err != nil {
@@ -222,6 +230,38 @@ func (s *Store) Task(taskID, viewerID, role string) (domain.TaskView, error) {
 	}
 	setTaskDistance(&view, task, viewer)
 	return view, nil
+}
+
+// canViewClosedTaskAsStudent reports whether a non-owner caller may read a task
+// that is no longer BIDDING. Participants keep access: the owner previewing as a
+// student, anyone who ever placed a bid on the task (cancelled bids are kept as
+// INVALIDATED and expired awards as EXPIRED), and the student holding the order
+// (belt-and-braces for rows whose bid record is missing).
+func (s *Store) canViewClosedTaskAsStudent(task domain.Task, viewerID string) (bool, error) {
+	if task.OwnerID == viewerID {
+		return true, nil
+	}
+	var hasBid int
+	if err := s.db.QueryRow(`
+		SELECT EXISTS(SELECT 1 FROM bids WHERE task_id = ? AND student_id = ?)
+	`, task.ID, viewerID).Scan(&hasBid); err != nil {
+		return false, err
+	}
+	if hasBid == 1 {
+		return true, nil
+	}
+	if task.OrderID == "" {
+		return false, nil
+	}
+	var orderStudentID string
+	err := s.db.QueryRow(`SELECT student_id FROM orders WHERE id = ? AND task_id = ?`, task.OrderID, task.ID).Scan(&orderStudentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return orderStudentID == viewerID, nil
 }
 
 func (s *Store) AvailableTasks(studentID string) ([]domain.TaskView, error) {
@@ -376,15 +416,16 @@ func (s *Store) taskView(task domain.Task, viewerID string, ownerView, detail bo
 }
 
 func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string, ownerView, detail bool, now time.Time) (domain.TaskView, error) {
+	// Order, refund, winner, photos and the awarded price are participant-only
+	// fields. Non-participants (e.g. a losing bidder or an unrelated student)
+	// must not learn who won, for how much, or see the fulfilment evidence.
 	view := domain.TaskView{
 		ID: task.ID, OwnerID: task.OwnerID, Pet: task.Pet, Mode: task.Mode, Status: task.Status,
-		BudgetFen: task.BudgetFen, PriceFen: task.PriceFen, ServiceDate: task.ServiceDate,
+		BudgetFen: task.BudgetFen, ServiceDate: task.ServiceDate,
 		ServiceDateText: task.ServiceDateText, TimeWindow: task.TimeWindow, StartAt: task.StartAt,
 		Services: append([]string(nil), task.Services...), Community: task.Community,
-		LocationName:  task.LocationName,
 		AddressMasked: task.AddressMasked, Note: task.Note, Checklist: append([]string(nil), task.Checklist...),
-		BidDeadlineAt: task.BidDeadlineAt, PayDeadlineAt: task.PayDeadlineAt, WinnerBidID: task.WinnerBidID,
-		OrderID: task.OrderID, Photos: append([]string(nil), task.Photos...), Rated: task.Rated,
+		BidDeadlineAt: task.BidDeadlineAt, PayDeadlineAt: task.PayDeadlineAt, Rated: task.Rated,
 		Version: task.Version, CreatedAt: task.CreatedAt,
 	}
 	if task.BidDeadlineAt.After(now) {
@@ -403,13 +444,22 @@ func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string
 	if err != nil {
 		return domain.TaskView{}, err
 	}
+	participant := ownerView || (order != nil && order.StudentID == viewerID)
+	if participant {
+		view.PriceFen = task.PriceFen
+		view.WinnerBidID = task.WinnerBidID
+		view.OrderID = task.OrderID
+		view.Photos = append([]string(nil), task.Photos...)
+	}
 	if order != nil {
-		view.Order = order
-		refund, err := s.latestRefundByOrder(order.ID)
-		if err != nil {
-			return domain.TaskView{}, err
+		if participant {
+			view.Order = order
+			refund, err := s.latestRefundByOrder(order.ID)
+			if err != nil {
+				return domain.TaskView{}, err
+			}
+			view.Refund = refund
 		}
-		view.Refund = refund
 		if !ownerView && order.StudentID == viewerID &&
 			order.Status != domain.OrderUnpaid && order.Status != domain.OrderCancelled &&
 			order.Status != domain.OrderRefunding && order.Status != domain.OrderRefunded {
@@ -454,11 +504,13 @@ func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string
 		bid.CreatedAt = parseTimestamp(createdAt)
 		if ownerView && detail {
 			view.Bids = append(view.Bids, bid)
-		} else if !ownerView && bid.Student.ID == viewerID && (bid.Status == domain.BidActive || bid.Status == domain.BidWon) {
+		} else if !ownerView && bid.Student.ID == viewerID {
+			// The caller always sees their own bid, including INVALIDATED /
+			// EXPIRED ones, so the client can tell "lost" from "not bid".
 			copy := bid
 			view.MyBid = &copy
 		}
-		if bid.ID == task.WinnerBidID {
+		if participant && bid.ID == task.WinnerBidID {
 			copy := bid.Student
 			view.Winner = &copy
 		}
@@ -472,7 +524,7 @@ func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string
 		}
 		return view.Bids[i].PriceFen < view.Bids[j].PriceFen
 	})
-	if order != nil && order.ID != task.OrderID {
+	if participant && order != nil && order.ID != task.OrderID {
 		view.Status = taskStatusForOrder(order.Status, task.Status)
 		view.PriceFen = order.AmountFen
 		view.OrderID = order.ID
