@@ -54,6 +54,12 @@ func (s *Store) ApplyMachineTextReview(postID string, verdict MachineVerdict, re
 		return domain.CommunityPost{}, false, err
 	}
 	if currentStatus != domain.PostPending {
+		// Read-only idempotent result: release the tx connection before using
+		// s.db-based communityPostByID (see the transaction invariant in
+		// task_actions.go).
+		if err := rollbackIdempotentTx(tx); err != nil {
+			return domain.CommunityPost{}, false, err
+		}
 		post, err := s.communityPostByID(postID, authorID)
 		return post, false, err
 	}
@@ -131,6 +137,12 @@ func (s *Store) MarkMachineReviewing(postID string, submissions []MachineImageSu
 		return domain.CommunityPost{}, err
 	}
 	if status != domain.PostPending && status != domain.PostMachineReviewing {
+		// Read-only idempotent result: release the tx connection before using
+		// s.db-based communityPostByID (see the transaction invariant in
+		// task_actions.go).
+		if err := rollbackIdempotentTx(tx); err != nil {
+			return domain.CommunityPost{}, err
+		}
 		post, err := s.communityPostByID(postID, authorID)
 		return post, err
 	}

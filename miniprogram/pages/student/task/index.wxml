@@ -86,9 +86,23 @@
         </view>
 
         <view wx:else class="card done-card">
-            <view class="done-title">该任务当前不可报价</view>
-            <view class="tiny muted done-desc">任务状态：{{task.statusText}}。{{task.myBid ? '你的报价已提交，请等待主人选择。' : '可以返回大厅查看其他任务。'}}</view>
-            <button wx:if="{{task.orderId}}" class="btn-primary done-button" bindtap="goFulfill">查看我的履约订单</button>
+            <block wx:if="{{myBidStatus === 'WON'}}">
+                <view class="done-title">你已中选</view>
+                <view class="tiny muted done-desc">主人已选择你，请按时履约并提交服务凭证。</view>
+            </block>
+            <block wx:elif="{{myBidStatus === 'INVALIDATED'}}">
+                <view class="done-title">很遗憾，本次未中选</view>
+                <view class="tiny muted done-desc">主人已选择其他服务者，可以返回大厅查看其他任务。</view>
+            </block>
+            <block wx:elif="{{myBidStatus === 'EXPIRED'}}">
+                <view class="done-title">任务已过期</view>
+                <view class="tiny muted done-desc">该任务已超过约定服务时间，可以返回大厅查看其他任务。</view>
+            </block>
+            <block wx:else>
+                <view class="done-title">该任务当前不可报价</view>
+                <view class="tiny muted done-desc">任务状态：{{task.statusText}}。{{myBidStatus ? '你的报价已提交，请等待主人选择。' : '可以返回大厅查看其他任务。'}}</view>
+            </block>
+            <button wx:if="{{myBidStatus === 'WON' && task.orderId}}" class="btn-primary done-button" bindtap="goFulfill">查看我的履约订单</button>
             <button class="btn-ghost done-button" bindtap="goHall">返回任务大厅</button>
         </view>
     </block>

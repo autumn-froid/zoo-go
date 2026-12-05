@@ -27,8 +27,9 @@
             </view>
             <view class="task-progress">
                 <view class="progress-dot"></view>
-                <view wx:if="{{item.myBidText}}" class="tiny muted">你的报价 <text class="price">¥{{item.myBidText}}</text> · {{item.myBidStatusText}}</view>
-                <view wx:else class="tiny muted">{{item.orderId ? '主人已选择你，请按时履约' : '报价已提交，等待主人选择'}}</view>
+                <view wx:if="{{item.won}}" class="tiny muted">主人已选择你，请按时履约</view>
+                <view wx:elif="{{item.myBidText}}" class="tiny muted">你的报价 <text class="price">¥{{item.myBidText}}</text> · {{item.myBidStatusText}}</view>
+                <view wx:else class="tiny muted">报价已提交，等待主人选择</view>
                 <text class="progress-arrow">›</text>
             </view>
         </view>

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
@@ -309,6 +310,22 @@ func quoteSQLiteIdentifier(value string) string {
 	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
 }
 
+// liveSlotOrderPredicate is the canonical "this order still owns its student
+// slot" predicate, shared by rebuildStudentSlots and SubmitBid's conflict
+// pre-check so the two cannot drift. A REFUNDING order only keeps its slot when
+// it is still the task's current order: superseded PAID_LATE orders (the task
+// was reopened/re-awarded after their payment timeout) must neither reserve
+// slots nor block new bids.
+const liveSlotOrderPredicate = `o.status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM') OR (o.status = 'REFUNDING' AND t.order_id = o.id)`
+
+// rebuildStudentSlots reconciles the student_slots projection from orders on
+// every Open. Deliberately no one-time "already rebuilt" marker: there is no
+// marker infrastructure, student_slots is never read at runtime (it is rebuilt
+// from orders), and a marker would freeze whatever drift/duplicates were present
+// on the first run. Instead the rebuild stays idempotent (DELETE + re-INSERT),
+// orders live reservations first so they win slots, and individual conflicting
+// reservations are logged and skipped so one stale/duplicate row can never abort
+// startup.
 func (s *Store) rebuildStudentSlots() error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -319,24 +336,25 @@ func (s *Store) rebuildStudentSlots() error {
 		return err
 	}
 	rows, err := tx.Query(`
-		SELECT o.id, o.student_id, t.start_at, t.time_window
+		SELECT o.id, o.student_id, t.start_at, t.time_window, t.order_id
 		FROM orders o JOIN tasks t ON t.id = o.task_id
-		WHERE o.status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'REFUNDING')
-		ORDER BY t.start_at ASC, o.created_at ASC
+		WHERE ` + liveSlotOrderPredicate + `
+		ORDER BY CASE WHEN o.status = 'REFUNDING' THEN 1 ELSE 0 END, t.start_at ASC, o.created_at ASC
 	`)
 	if err != nil {
 		return err
 	}
 	type reservation struct {
-		orderID    string
-		studentID  string
-		startAt    string
-		timeWindow string
+		orderID     string
+		studentID   string
+		startAt     string
+		timeWindow  string
+		taskOrderID string
 	}
 	reservations := []reservation{}
 	for rows.Next() {
 		var item reservation
-		if err := rows.Scan(&item.orderID, &item.studentID, &item.startAt, &item.timeWindow); err != nil {
+		if err := rows.Scan(&item.orderID, &item.studentID, &item.startAt, &item.timeWindow, &item.taskOrderID); err != nil {
 			rows.Close()
 			return err
 		}
@@ -348,6 +366,19 @@ func (s *Store) rebuildStudentSlots() error {
 	now := timestamp(time.Now())
 	for _, item := range reservations {
 		if err := reserveStudentSlotsTx(tx, item.orderID, item.studentID, parseTimestamp(item.startAt), item.timeWindow, now); err != nil {
+			// A per-order reservation conflict means corrupt/duplicate live
+			// data (or a task rebind race). Skipping it keeps the API usable;
+			// real SQL errors still abort startup below.
+			var appErr *AppError
+			if errors.As(err, &appErr) && appErr.Code == "STATE_CONFLICT" {
+				slog.Warn("rebuild student slots: skipping conflicting reservation",
+					"order_id", item.orderID,
+					"student_id", item.studentID,
+					"task_order_id", item.taskOrderID,
+					"superseded_inconsistency", item.taskOrderID != item.orderID,
+					"error", err)
+				continue
+			}
 			return fmt.Errorf("rebuild student slots for order %s: %w", item.orderID, err)
 		}
 	}
