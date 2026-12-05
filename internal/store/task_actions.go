@@ -612,11 +612,22 @@ func (s *Store) CheckIn(orderID, studentID string, now time.Time) (domain.TaskVi
 	if status != domain.OrderPaid {
 		return domain.TaskView{}, conflict("仅已支付订单可签到")
 	}
-	if _, err := tx.Exec(`UPDATE orders SET status = 'IN_SERVICE', check_in_at = ? WHERE id = ? AND status = 'PAID'`, timestamp(now), orderID); err != nil {
+	orderResult, err := tx.Exec(`UPDATE orders SET status = 'IN_SERVICE', check_in_at = ? WHERE id = ? AND status = 'PAID'`, timestamp(now), orderID)
+	if err != nil {
 		return domain.TaskView{}, err
 	}
-	if _, err := tx.Exec(`UPDATE tasks SET status = 'IN_SERVICE', version = version + 1 WHERE id = ? AND order_id = ? AND status = 'BOOKED'`, taskID, orderID); err != nil {
+	taskResult, err := tx.Exec(`UPDATE tasks SET status = 'IN_SERVICE', version = version + 1 WHERE id = ? AND order_id = ? AND status = 'BOOKED'`, taskID, orderID)
+	if err != nil {
 		return domain.TaskView{}, err
+	}
+	// Both guarded updates must land; otherwise the state changed underneath us
+	// (or the task is bound to another order). The deferred rollback undoes the
+	// other update.
+	if affected, _ := orderResult.RowsAffected(); affected != 1 {
+		return domain.TaskView{}, conflict("订单状态已变化，请刷新后重试")
+	}
+	if affected, _ := taskResult.RowsAffected(); affected != 1 {
+		return domain.TaskView{}, conflict("订单状态已变化，请刷新后重试")
 	}
 	if err := tx.Commit(); err != nil {
 		return domain.TaskView{}, err
@@ -680,11 +691,22 @@ func (s *Store) Complete(orderID string, req domain.CompleteRequest, now time.Ti
 	if len(photos) > 9 {
 		return domain.TaskView{}, validation("服务凭证最多 9 张")
 	}
-	if _, err := tx.Exec(`UPDATE orders SET status = 'PENDING_CONFIRM', completed_at = ? WHERE id = ? AND status = 'IN_SERVICE'`, timestamp(now), orderID); err != nil {
+	orderResult, err := tx.Exec(`UPDATE orders SET status = 'PENDING_CONFIRM', completed_at = ? WHERE id = ? AND status = 'IN_SERVICE'`, timestamp(now), orderID)
+	if err != nil {
 		return domain.TaskView{}, err
 	}
-	if _, err := tx.Exec(`UPDATE tasks SET status = 'PENDING_CONFIRM', photos_json = ?, version = version + 1 WHERE id = ? AND order_id = ? AND status = 'IN_SERVICE'`, marshalJSON(photos), taskID, orderID); err != nil {
+	taskResult, err := tx.Exec(`UPDATE tasks SET status = 'PENDING_CONFIRM', photos_json = ?, version = version + 1 WHERE id = ? AND order_id = ? AND status = 'IN_SERVICE'`, marshalJSON(photos), taskID, orderID)
+	if err != nil {
 		return domain.TaskView{}, err
+	}
+	// Both guarded updates must land; otherwise the state changed underneath us
+	// (or the task is bound to another order). The deferred rollback undoes the
+	// other update.
+	if affected, _ := orderResult.RowsAffected(); affected != 1 {
+		return domain.TaskView{}, conflict("订单状态已变化，请刷新后重试")
+	}
+	if affected, _ := taskResult.RowsAffected(); affected != 1 {
+		return domain.TaskView{}, conflict("订单状态已变化，请刷新后重试")
 	}
 	if err := tx.Commit(); err != nil {
 		return domain.TaskView{}, err
@@ -728,11 +750,22 @@ func (s *Store) Confirm(orderID, ownerID string, now time.Time) (domain.TaskView
 	if status != domain.OrderPendingConfirm {
 		return domain.TaskView{}, conflict("订单尚未提交验收")
 	}
-	if _, err := tx.Exec(`UPDATE orders SET status = 'COMPLETED', confirmed_at = ? WHERE id = ? AND status = 'PENDING_CONFIRM'`, timestamp(now), orderID); err != nil {
+	orderResult, err := tx.Exec(`UPDATE orders SET status = 'COMPLETED', confirmed_at = ? WHERE id = ? AND status = 'PENDING_CONFIRM'`, timestamp(now), orderID)
+	if err != nil {
 		return domain.TaskView{}, err
 	}
-	if _, err := tx.Exec(`UPDATE tasks SET status = 'COMPLETED', version = version + 1 WHERE id = ? AND order_id = ? AND status = 'PENDING_CONFIRM'`, taskID, orderID); err != nil {
+	taskResult, err := tx.Exec(`UPDATE tasks SET status = 'COMPLETED', version = version + 1 WHERE id = ? AND order_id = ? AND status = 'PENDING_CONFIRM'`, taskID, orderID)
+	if err != nil {
 		return domain.TaskView{}, err
+	}
+	// Both guarded updates must land; otherwise the state changed underneath us
+	// (or the task is bound to another order). The deferred rollback undoes the
+	// other update.
+	if affected, _ := orderResult.RowsAffected(); affected != 1 {
+		return domain.TaskView{}, conflict("订单状态已变化，请刷新后重试")
+	}
+	if affected, _ := taskResult.RowsAffected(); affected != 1 {
+		return domain.TaskView{}, conflict("订单状态已变化，请刷新后重试")
 	}
 	if _, err := tx.Exec(`UPDATE users SET done_count = done_count + 1 WHERE id = (SELECT student_id FROM orders WHERE id = ?)`, orderID); err != nil {
 		return domain.TaskView{}, err

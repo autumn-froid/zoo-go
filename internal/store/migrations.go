@@ -323,9 +323,10 @@ const liveSlotOrderPredicate = `o.status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PE
 // marker infrastructure, student_slots is never read at runtime (it is rebuilt
 // from orders), and a marker would freeze whatever drift/duplicates were present
 // on the first run. Instead the rebuild stays idempotent (DELETE + re-INSERT),
-// orders live reservations first so they win slots, and individual conflicting
-// reservations are logged and skipped so one stale/duplicate row can never abort
-// startup.
+// orders live reservations first so they win slots, and conflicting reservations
+// are cleaned up (partial inserts removed), classified (stale/superseded -> warn,
+// live-vs-live invariant violation -> error) and skipped so one corrupt row can
+// never abort startup.
 func (s *Store) rebuildStudentSlots() error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -366,23 +367,62 @@ func (s *Store) rebuildStudentSlots() error {
 	now := timestamp(time.Now())
 	for _, item := range reservations {
 		if err := reserveStudentSlotsTx(tx, item.orderID, item.studentID, parseTimestamp(item.startAt), item.timeWindow, now); err != nil {
-			// A per-order reservation conflict means corrupt/duplicate live
-			// data (or a task rebind race). Skipping it keeps the API usable;
-			// real SQL errors still abort startup below.
 			var appErr *AppError
-			if errors.As(err, &appErr) && appErr.Code == "STATE_CONFLICT" {
-				slog.Warn("rebuild student slots: skipping conflicting reservation",
+			if !errors.As(err, &appErr) || appErr.Code != "STATE_CONFLICT" {
+				return fmt.Errorf("rebuild student slots for order %s: %w", item.orderID, err)
+			}
+			// reserveStudentSlotsTx inserts slot-by-slot and returns on the first
+			// UNIQUE conflict, so remove this order's partial inserts before
+			// skipping it; a skipped order must leave zero rows behind.
+			if _, deleteErr := tx.Exec(`DELETE FROM student_slots WHERE order_id = ?`, item.orderID); deleteErr != nil {
+				return fmt.Errorf("rebuild student slots: remove partial reservation for order %s: %w", item.orderID, deleteErr)
+			}
+			slotAt, slotOrderID := conflictingSlotTx(tx, item.studentID, parseTimestamp(item.startAt), item.timeWindow)
+			if item.taskOrderID != item.orderID {
+				// The order is no longer its task's current order: a superseded
+				// reservation (e.g. a PAID_LATE refund racing a re-award) raced a
+				// live order. Expected drift; warn and keep the live order.
+				slog.Warn("rebuild student slots: skipping superseded conflicting reservation",
 					"order_id", item.orderID,
 					"student_id", item.studentID,
 					"task_order_id", item.taskOrderID,
-					"superseded_inconsistency", item.taskOrderID != item.orderID,
+					"slot_at", slotAt,
+					"slot_order_id", slotOrderID,
 					"error", err)
 				continue
 			}
-			return fmt.Errorf("rebuild student slots for order %s: %w", item.orderID, err)
+			// Two live orders claim the same student slot: an invariant violation
+			// that consistent data should never produce. Fail-fast (abort Open)
+			// was rejected because one corrupt row would brick the whole API on
+			// every boot; skipping the slot only degrades scheduling for that
+			// slot and leaves the rest of the data usable.
+			slog.Error("rebuild student slots: skipping live/live slot conflict (invariant violation)",
+				"order_id", item.orderID,
+				"student_id", item.studentID,
+				"task_order_id", item.taskOrderID,
+				"slot_at", slotAt,
+				"slot_order_id", slotOrderID,
+				"error", err)
+			continue
 		}
 	}
 	return tx.Commit()
+}
+
+// conflictingSlotTx returns the first slot in the reservation range that is
+// already held by another order, for diagnostic logging in rebuildStudentSlots.
+func conflictingSlotTx(tx *sql.Tx, studentID string, startAt time.Time, timeWindow string) (slotAt, slotOrderID string) {
+	slots, err := reservationSlots(startAt, timeWindow)
+	if err != nil {
+		return "", ""
+	}
+	for _, slot := range slots {
+		var heldBy string
+		if err := tx.QueryRow(`SELECT order_id FROM student_slots WHERE student_id = ? AND slot_at = ?`, studentID, slot).Scan(&heldBy); err == nil {
+			return slot, heldBy
+		}
+	}
+	return "", ""
 }
 
 func reserveStudentSlotsTx(tx *sql.Tx, orderID, studentID string, startAt time.Time, timeWindow, now string) error {

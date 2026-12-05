@@ -1,6 +1,9 @@
 const {request, q} = require('../../../utils/api')
 const {decorateTask, money, fmtTime, tapFeedback} = require('../../../utils/format')
 
+const DEAL_STATUSES = ['BOOKED', 'IN_SERVICE', 'PENDING_CONFIRM', 'COMPLETED', 'SETTLED']
+const LOAD_ERROR_TEXT = '无法查看该任务，可能已被取消或无访问权限'
+
 Page({
     data: {
         id: '',
@@ -21,6 +24,9 @@ Page({
         quoteTitle: '提交保密报价',
         navTitle: '任务详情',
         myBidStatus: '',
+        canFulfill: false,
+        loadError: false,
+        errorText: '',
     },
 
     onLoad(options) {
@@ -47,6 +53,7 @@ Page({
     },
 
     async loadTask() {
+        this.setData({loading: true, loadError: false, errorText: ''})
         try {
             const [task, agreement, identity] = await Promise.all([
                 request(`/v1/tasks/${this.data.id}?${q({role: 'student'})}`),
@@ -63,20 +70,23 @@ Page({
                     : Math.max(20, Math.round(task.budgetFen * 0.8 / 100))
             this.setData({
                 loading: false,
+                loadError: false,
+                errorText: '',
                 task: decorated,
                 price: defaultPrice,
                 message: task.myBid ? task.myBid.message : '',
                 quoteTitle: task.myBid ? '更新报价' : task.mode === 'fixed' ? '接受一口价' : '提交保密报价',
                 canQuote: task.status === 'BIDDING' && task.remainingSec > 0,
-                navTitle: task.status !== 'BIDDING' && myBidStatus === 'WON' ? '任务已成交' : '任务详情',
+                navTitle: myBidStatus === 'WON' && DEAL_STATUSES.includes(task.status) ? '任务已成交' : '任务详情',
                 myBidStatus,
+                canFulfill: myBidStatus === 'WON' && DEAL_STATUSES.includes(task.status) && Boolean(task.orderId),
                 identityVerified: verification.status === 'VERIFIED',
                 agreement,
                 agreementVersion: agreement.version,
             })
             this.updateEstimate(defaultPrice)
         } catch (error) {
-            this.setData({loading: false})
+            this.setData({loading: false, loadError: true, errorText: error.message || LOAD_ERROR_TEXT})
             wx.showToast({title: error.message, icon: 'none'})
         }
     },
@@ -196,7 +206,7 @@ Page({
     },
 
     goFulfill() {
-        if (this.data.myBidStatus !== 'WON' || !this.data.task.orderId) {
+        if (!this.data.canFulfill) {
             return
         }
         wx.navigateTo({url: `/pages/student/fulfill/index?id=${this.data.task.orderId}`})
