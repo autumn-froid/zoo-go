@@ -1,8 +1,10 @@
 <view class="nav-shell" style="padding-top: {{statusBarHeight}}px;">
     <view class="nav-inner">
-        <view wx:if="{{back}}" class="nav-back" bindtap="onBack" aria-label="返回">‹</view>
+        <view wx:if="{{back}}" class="nav-back" bindtap="onBack" aria-label="返回">
+            <image class="nav-back-icon" src="/assets/icons/back.svg" mode="aspectFit" />
+        </view>
         <view class="nav-title {{back ? 'nav-title-center' : ''}}">{{title}}</view>
-        <view class="nav-right" bindtap="onRight">
+        <view wx:if="{{rightIcon || rightText}}" class="nav-right" bindtap="onRight">
             <text wx:if="{{rightIcon}}" class="nav-right-icon">{{rightIcon}}</text>
             <text wx:if="{{rightText}}" class="nav-right-text">{{rightText}}</text>
         </view>

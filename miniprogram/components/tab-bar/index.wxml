@@ -1,4 +1,4 @@
-<view class="tabbar">
+<view class="tabbar {{role === 'student' ? 'tabbar-student' : ''}}">
     <view
         wx:for="{{tabs}}"
         wx:key="key"
@@ -7,7 +7,13 @@
         data-key="{{item.key}}"
         bindtap="onTap"
     >
-        <text class="tab-icon">{{item.icon}}</text>
+        <view class="tab-icon-halo {{active === item.key ? 'tab-icon-halo-active' : ''}}">
+            <image
+                class="tab-icon-img"
+                src="{{active === item.key ? item.activeIcon : item.icon}}"
+                mode="aspectFit"
+            />
+        </view>
         <text class="tab-label">{{item.label}}</text>
     </view>
 </view>

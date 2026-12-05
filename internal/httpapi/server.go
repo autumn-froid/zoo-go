@@ -15,6 +15,7 @@ import (
 
 	"zoo-go/internal/contentsecurity"
 	"zoo-go/internal/domain"
+	"zoo-go/internal/faceid"
 	"zoo-go/internal/payment"
 	"zoo-go/internal/store"
 )
@@ -33,6 +34,7 @@ type Config struct {
 	ContentSecurity  contentsecurity.Client
 	CallbackVerifier contentsecurity.NotificationVerifier
 	Payments         *payment.Service
+	FaceID           faceid.Provider
 }
 
 type Server struct {
@@ -40,6 +42,7 @@ type Server struct {
 	logger           *slog.Logger
 	config           Config
 	payments         *payment.Service
+	faceID           faceid.Provider
 	media            mediaSigner
 	mediaTTL         time.Duration
 	publicBaseURL    string
@@ -80,7 +83,7 @@ func New(s *store.Store, config Config, logger *slog.Logger) *Server {
 	}
 	_ = os.MkdirAll(config.UploadDir, 0o755)
 	return &Server{
-		store: s, logger: logger, config: config, payments: config.Payments,
+		store: s, logger: logger, config: config, payments: config.Payments, faceID: config.FaceID,
 		media: newMediaSigner(signingKey), mediaTTL: config.MediaURLTTL,
 		publicBaseURL:  strings.TrimRight(strings.TrimSpace(config.PublicBaseURL), "/"),
 		mediaReviewTTL: config.MediaReviewTTL, contentSecurity: config.ContentSecurity,
@@ -94,7 +97,14 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /v1/auth/logout", s.logout)
 	api.HandleFunc("POST /v1/profile", s.updateProfile)
 	api.HandleFunc("GET /v1/meta", s.meta)
+	api.HandleFunc("POST /v1/pricing/preview", s.previewPricing)
+	api.HandleFunc("GET /v1/sitters/nearby", s.nearbySitters)
+	api.HandleFunc("GET /v1/sitters/match", s.matchSitters)
+	api.HandleFunc("GET /v1/sitters/{id}/reviews", s.sitterReviews)
+	api.HandleFunc("POST /v1/sitter/profile", s.updateSitterProfile)
 	api.HandleFunc("GET /v1/owner/home", s.ownerHome)
+	api.HandleFunc("GET /v1/owner/address", s.ownerAddress)
+	api.HandleFunc("POST /v1/owner/address", s.saveOwnerAddress)
 	api.HandleFunc("GET /v1/owner/profile", s.ownerProfile)
 	api.HandleFunc("GET /v1/owner/pets", s.ownerPets)
 	api.HandleFunc("POST /v1/pets", s.createPet)
@@ -110,20 +120,29 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /v1/orders/{id}/payments/{paymentId}", s.syncPayment)
 	api.HandleFunc("POST /v1/orders/{id}/refunds", s.requestRefund)
 	api.HandleFunc("POST /v1/orders/{id}/checkin", s.checkIn)
+	api.HandleFunc("POST /v1/orders/{id}/checklist", s.updateChecklist)
 	api.HandleFunc("POST /v1/orders/{id}/complete", s.complete)
 	api.HandleFunc("POST /v1/orders/{id}/confirm", s.confirm)
 	api.HandleFunc("POST /v1/orders/{id}/rate", s.rate)
+	api.HandleFunc("POST /v1/orders/{id}/disputes", s.openDispute)
+	api.HandleFunc("GET /v1/orders/{id}/messages", s.orderMessages)
+	api.HandleFunc("POST /v1/orders/{id}/messages", s.sendOrderMessage)
 	api.HandleFunc("GET /v1/student/tasks/available", s.availableTasks)
 	api.HandleFunc("POST /v1/student/location", s.updateStudentLocation)
 	api.HandleFunc("GET /v1/student/tasks", s.studentTasks)
 	api.HandleFunc("GET /v1/student/earnings", s.studentEarnings)
+	api.HandleFunc("POST /v1/student/withdrawals", s.requestWithdrawal)
 	api.HandleFunc("GET /v1/student/profile", s.studentProfile)
 	api.HandleFunc("POST /v1/student/verification", s.submitStudentVerification)
 	api.HandleFunc("GET /v1/identity/verification", s.identityVerification)
 	api.HandleFunc("POST /v1/identity/verification", s.submitIdentityVerification)
+	api.HandleFunc("POST /v1/identity/faceid/start", s.startFaceIDVerification)
+	api.HandleFunc("POST /v1/identity/faceid/result", s.completeFaceIDVerification)
 	api.HandleFunc("GET /v1/agreements/current", s.currentAgreement)
 	api.HandleFunc("GET /v1/orders/{id}/agreement", s.orderAgreement)
 	api.HandleFunc("GET /v1/community/posts", s.communityPosts)
+	api.HandleFunc("GET /v1/community/posts/{id}", s.communityPostDetail)
+	api.HandleFunc("POST /v1/community/posts/{id}/hug", s.hugCommunityPost)
 	api.HandleFunc("POST /v1/community/posts", s.createCommunityPost)
 	api.HandleFunc("POST /v1/uploads", s.upload)
 
@@ -151,6 +170,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/admin/refunds", s.adminOnly(s.adminRefunds))
 	mux.HandleFunc("POST /v1/admin/refunds/{id}/approve", s.adminOnly(s.approveRefund))
 	mux.HandleFunc("POST /v1/admin/refunds/{id}/reject", s.adminOnly(s.rejectRefund))
+	mux.HandleFunc("GET /v1/admin/fee-rules", s.adminOnly(s.adminFeeRules))
+	mux.HandleFunc("POST /v1/admin/fee-rules", s.adminOnly(s.adminUpdateFeeRule))
+	mux.HandleFunc("POST /v1/admin/users/{id}/early-bird", s.adminOnly(s.adminUpdateEarlyBird))
+	mux.HandleFunc("GET /v1/admin/disputes", s.adminOnly(s.adminDisputes))
+	mux.HandleFunc("POST /v1/admin/disputes/{id}/resolve", s.adminOnly(s.adminResolveDispute))
+	mux.HandleFunc("GET /v1/admin/settlements", s.adminOnly(s.adminSettlements))
+	mux.HandleFunc("POST /v1/admin/settlements/{id}/settle", s.adminOnly(s.adminSettleManual))
+	mux.HandleFunc("GET /v1/admin/withdrawals", s.adminOnly(s.adminWithdrawals))
+	mux.HandleFunc("POST /v1/admin/withdrawals/{id}/process", s.adminOnly(s.adminProcessWithdrawal))
 	mux.HandleFunc("POST /v1/payments/wechat/notify", s.wechatPaymentNotify)
 	mux.HandleFunc("POST /v1/refunds/wechat/notify", s.wechatRefundNotify)
 	mux.HandleFunc("GET /v1/wechat/content-security/notify", s.wechatContentSecurityVerify)

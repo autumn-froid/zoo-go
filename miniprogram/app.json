@@ -1,6 +1,7 @@
 {
     "pages": [
         "pages/owner/home/index",
+        "pages/owner/sitters/index",
         "pages/owner/pet-edit/index",
         "pages/owner/publish/index",
         "pages/owner/task/index",
@@ -16,11 +17,12 @@
         "pages/student/fulfill/index",
         "pages/student/earnings/index",
         "pages/student/verify/index",
-        "pages/community/index"
+        "pages/community/index",
+        "pages/moment/index"
     ],
     "window": {
         "navigationStyle": "custom",
-        "backgroundColor": "#F7F5F2",
+        "backgroundColor": "#FAF6F0",
         "backgroundTextStyle": "dark"
     },
     "usingComponents": {

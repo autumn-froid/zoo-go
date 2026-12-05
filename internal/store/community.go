@@ -11,12 +11,38 @@ import (
 	"zoo-go/internal/moderation"
 )
 
+func normalizeMood(value string) string {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case domain.MoodBirthday:
+		return domain.MoodBirthday
+	case domain.MoodAnniversary:
+		return domain.MoodAnniversary
+	case domain.MoodHappy:
+		return domain.MoodHappy
+	case domain.MoodSad:
+		return domain.MoodSad
+	case domain.MoodSick:
+		return domain.MoodSick
+	case domain.MoodLow:
+		return domain.MoodLow
+	default:
+		return domain.MoodDaily
+	}
+}
+
+func normalizeVisibility(value string) string {
+	if strings.ToUpper(strings.TrimSpace(value)) == domain.VisibilityPrivate {
+		return domain.VisibilityPrivate
+	}
+	return domain.VisibilityPublic
+}
+
 func (s *Store) communitySummary(viewerID string, limit int) (domain.CommunitySummary, error) {
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM community_posts WHERE moderation_status = ?`, domain.PostApproved).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM community_posts WHERE moderation_status = ? AND visibility = ?`, domain.PostApproved, domain.VisibilityPublic).Scan(&total); err != nil {
 		return domain.CommunitySummary{}, err
 	}
-	feed, err := s.communityPosts(viewerID, "", limit, false)
+	feed, err := s.communityPosts(viewerID, "", "", limit, false)
 	if err != nil {
 		return domain.CommunitySummary{}, err
 	}
@@ -24,21 +50,31 @@ func (s *Store) communitySummary(viewerID string, limit int) (domain.CommunitySu
 }
 
 func (s *Store) CommunityPosts(viewerID, cursor string, limit int) (domain.CommunityFeed, error) {
-	return s.communityPosts(viewerID, cursor, limit, true)
+	return s.communityPosts(viewerID, cursor, "", limit, true)
 }
 
-func (s *Store) communityPosts(viewerID, cursor string, limit int, includeOwn bool) (domain.CommunityFeed, error) {
+func (s *Store) CommunityPostsFiltered(viewerID, cursor, mood string, limit int) (domain.CommunityFeed, error) {
+	return s.communityPosts(viewerID, cursor, mood, limit, true)
+}
+
+func (s *Store) communityPosts(viewerID, cursor, mood string, limit int, includeOwn bool) (domain.CommunityFeed, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	args := make([]any, 0, 6)
-	where := "WHERE (p.moderation_status = ?"
-	args = append(args, domain.PostApproved)
+	args := make([]any, 0, 10)
+	args = append(args, viewerID) // for EXISTS hug check
+	where := "WHERE ((p.moderation_status = ? AND p.visibility = ?)"
+	args = append(args, domain.PostApproved, domain.VisibilityPublic)
 	if includeOwn {
 		where += " OR p.author_id = ?"
 		args = append(args, viewerID)
 	}
 	where += ")"
+	mood = strings.ToUpper(strings.TrimSpace(mood))
+	if mood != "" && mood != "ALL" {
+		where += " AND p.mood = ?"
+		args = append(args, normalizeMood(mood))
+	}
 	if cursor != "" {
 		decoded, err := base64.RawURLEncoding.DecodeString(cursor)
 		if err != nil {
@@ -54,6 +90,8 @@ func (s *Store) communityPosts(viewerID, cursor string, limit int, includeOwn bo
 	args = append(args, limit+1)
 	rows, err := s.db.Query(`
 		SELECT p.id, p.author_id, u.name, u.avatar, u.owner_verified, u.student_verified,
+		       p.mood, p.pet_id, p.pet_name, p.pet_breed, p.milestone_text, p.visibility, p.hug_count,
+		       EXISTS(SELECT 1 FROM community_post_hugs h WHERE h.post_id = p.id AND h.user_id = ?),
 		       p.content, p.images_json, p.moderation_status, p.moderation_reason,
 		       p.moderation_risk, p.review_note, p.reviewed_at, p.created_at
 		FROM community_posts p JOIN users u ON u.id = p.author_id
@@ -69,15 +107,21 @@ func (s *Store) communityPosts(viewerID, cursor string, limit int, includeOwn bo
 	for rows.Next() {
 		var post domain.CommunityPost
 		var imagesJSON, reviewedAt, createdAt string
-		var ownerVerified, studentVerified int
+		var ownerVerified, studentVerified, hugged int
 		if err := rows.Scan(&post.ID, &post.Author.ID, &post.Author.Name, &post.Author.Avatar,
-			&ownerVerified, &studentVerified, &post.Content, &imagesJSON,
+			&ownerVerified, &studentVerified,
+			&post.Mood, &post.PetID, &post.PetName, &post.PetBreed, &post.MilestoneText, &post.Visibility, &post.HugCount,
+			&hugged,
+			&post.Content, &imagesJSON,
 			&post.ModerationStatus, &post.ModerationReason, &post.RiskLevel,
 			&post.ReviewNote, &reviewedAt, &createdAt); err != nil {
 			return domain.CommunityFeed{}, err
 		}
 		post.Author.OwnerVerified = ownerVerified == 1
 		post.Author.StudentVerified = studentVerified == 1
+		post.Mood = normalizeMood(post.Mood)
+		post.Visibility = normalizeVisibility(post.Visibility)
+		post.HuggedByMe = hugged == 1
 		post.Images = decodeStrings(imagesJSON)
 		post.ReviewedAt = nullableTimestamp(sql.NullString{String: reviewedAt, Valid: reviewedAt != ""})
 		post.CreatedAt = parseTimestamp(createdAt)
@@ -101,6 +145,97 @@ func (s *Store) communityPosts(viewerID, cursor string, limit int, includeOwn bo
 		feed.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(timestamp(last.CreatedAt) + "|" + last.ID))
 	}
 	return feed, nil
+}
+
+func (s *Store) CommunityPostByID(postID, viewerID string) (domain.CommunityPost, error) {
+	postID = strings.TrimSpace(postID)
+	if postID == "" {
+		return domain.CommunityPost{}, validation("时光卡 ID 无效")
+	}
+	var post domain.CommunityPost
+	var imagesJSON, reviewedAt, createdAt string
+	var ownerVerified, studentVerified, hugged int
+	err := s.db.QueryRow(`
+		SELECT p.id, p.author_id, u.name, u.avatar, u.owner_verified, u.student_verified,
+		       p.mood, p.pet_id, p.pet_name, p.pet_breed, p.milestone_text, p.visibility, p.hug_count,
+		       EXISTS(SELECT 1 FROM community_post_hugs h WHERE h.post_id = p.id AND h.user_id = ?),
+		       p.content, p.images_json, p.moderation_status, p.moderation_reason,
+		       p.moderation_risk, p.review_note, p.reviewed_at, p.created_at
+		FROM community_posts p JOIN users u ON u.id = p.author_id
+		WHERE p.id = ?
+	`, viewerID, postID).Scan(&post.ID, &post.Author.ID, &post.Author.Name, &post.Author.Avatar,
+		&ownerVerified, &studentVerified,
+		&post.Mood, &post.PetID, &post.PetName, &post.PetBreed, &post.MilestoneText, &post.Visibility, &post.HugCount,
+		&hugged,
+		&post.Content, &imagesJSON,
+		&post.ModerationStatus, &post.ModerationReason, &post.RiskLevel,
+		&post.ReviewNote, &reviewedAt, &createdAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.CommunityPost{}, notFound("这张时光卡不存在")
+	}
+	if err != nil {
+		return domain.CommunityPost{}, err
+	}
+	post.Mine = post.Author.ID == viewerID
+	post.Visibility = normalizeVisibility(post.Visibility)
+	if !post.Mine && (post.ModerationStatus != domain.PostApproved || post.Visibility != domain.VisibilityPublic) {
+		return domain.CommunityPost{}, notFound("这张时光卡未公开")
+	}
+	post.Author.OwnerVerified = ownerVerified == 1
+	post.Author.StudentVerified = studentVerified == 1
+	post.Mood = normalizeMood(post.Mood)
+	post.HuggedByMe = hugged == 1
+	post.Images = decodeStrings(imagesJSON)
+	post.ReviewedAt = nullableTimestamp(sql.NullString{String: reviewedAt, Valid: reviewedAt != ""})
+	post.CreatedAt = parseTimestamp(createdAt)
+	if post.ModerationStatus == domain.PostApproved || !post.Mine {
+		post.ModerationReason = ""
+		post.RiskLevel = ""
+		post.ReviewNote = ""
+		post.ReviewedAt = nil
+	}
+	return post, nil
+}
+
+func (s *Store) ToggleCommunityPostHug(postID, userID string, now time.Time) (int, bool, error) {
+	post, err := s.CommunityPostByID(postID, userID)
+	if err != nil {
+		return 0, false, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM community_post_hugs WHERE post_id = ? AND user_id = ?`, post.ID, userID).Scan(&exists); err != nil {
+		return 0, false, err
+	}
+	hugged := false
+	if exists > 0 {
+		if _, err := tx.Exec(`DELETE FROM community_post_hugs WHERE post_id = ? AND user_id = ?`, post.ID, userID); err != nil {
+			return 0, false, err
+		}
+		if _, err := tx.Exec(`UPDATE community_posts SET hug_count = MAX(0, hug_count - 1) WHERE id = ?`, post.ID); err != nil {
+			return 0, false, err
+		}
+	} else {
+		hugged = true
+		if _, err := tx.Exec(`INSERT INTO community_post_hugs(post_id, user_id, created_at) VALUES(?, ?, ?)`, post.ID, userID, timestamp(now)); err != nil {
+			return 0, false, err
+		}
+		if _, err := tx.Exec(`UPDATE community_posts SET hug_count = hug_count + 1 WHERE id = ?`, post.ID); err != nil {
+			return 0, false, err
+		}
+	}
+	var count int
+	if err := tx.QueryRow(`SELECT hug_count FROM community_posts WHERE id = ?`, post.ID).Scan(&count); err != nil {
+		return 0, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, err
+	}
+	return count, hugged, nil
 }
 
 func (s *Store) CreateCommunityPost(authorID string, req domain.CreatePostRequest, now time.Time) (domain.CommunityPost, error) {
@@ -160,12 +295,32 @@ func (s *Store) createCommunityPost(authorID string, req domain.CreatePostReques
 	if machineReview && reason == "" {
 		reason = "等待机器审核"
 	}
+	mood := normalizeMood(req.Mood)
+	visibility := normalizeVisibility(req.Visibility)
+	petID := strings.TrimSpace(req.PetID)
+	petName := strings.TrimSpace(req.PetName)
+	petBreed := strings.TrimSpace(req.PetBreed)
+	milestoneText := strings.TrimSpace(req.MilestoneText)
+	if len([]rune(milestoneText)) > 24 {
+		milestoneText = string([]rune(milestoneText)[:24])
+	}
+	if petID != "" && petName == "" {
+		if pet, petErr := s.petByOwner(petID, authorID); petErr == nil {
+			petName = pet.Name
+			petBreed = pet.Breed
+			if petBreed == "" {
+				petBreed = pet.Species
+			}
+		}
+	}
 	post := domain.CommunityPost{
 		ID: newID("post"),
 		Author: domain.CommunityAuthor{
 			ID: user.ID, Name: user.Name, Avatar: user.Avatar,
 			OwnerVerified: user.OwnerVerified, StudentVerified: user.StudentVerified,
 		},
+		Mood: mood, PetID: petID, PetName: petName, PetBreed: petBreed,
+		MilestoneText: milestoneText, Visibility: visibility, HugCount: 0,
 		Content: content, Images: images, ModerationStatus: status,
 		ModerationReason: reason, RiskLevel: string(riskLevel), CreatedAt: now, Mine: true,
 	}
@@ -179,11 +334,12 @@ func (s *Store) createCommunityPost(authorID string, req domain.CreatePostReques
 	}
 	if _, err := tx.Exec(`
 		INSERT INTO community_posts(
-			id, author_id, content, images_json, moderation_status,
-			moderation_reason, moderation_risk, created_at
+			id, author_id, mood, pet_id, pet_name, pet_breed, milestone_text, visibility, hug_count,
+			content, images_json, moderation_status, moderation_reason, moderation_risk, created_at
 		)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?)
-	`, post.ID, authorID, post.Content, marshalJSON(post.Images), post.ModerationStatus,
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+	`, post.ID, authorID, post.Mood, post.PetID, post.PetName, post.PetBreed, post.MilestoneText, post.Visibility,
+		post.Content, marshalJSON(post.Images), post.ModerationStatus,
 		post.ModerationReason, post.RiskLevel, timestamp(now)); err != nil {
 		return domain.CommunityPost{}, err
 	}

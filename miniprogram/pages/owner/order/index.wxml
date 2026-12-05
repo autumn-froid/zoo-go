@@ -6,10 +6,19 @@
     <block wx:elif="{{task}}">
         <view class="order-heading">
             <view class="grow">
-                <view class="order-title">{{task.pet.name}} 的上门喂养</view>
-                <view class="tiny muted order-subtitle">订单号 {{task.order.id}}</view>
+                <view class="order-title">{{task.pet.name}} · {{task.categoryLabel}}</view>
+                <view class="tiny muted order-subtitle tabular">{{task.visitDaysText}} · 订单 {{task.order.id}}</view>
             </view>
             <text class="status-pill {{task.statusClass}}">{{task.statusText}}</text>
+        </view>
+
+        <view wx:if="{{task.dispute}}" class="card dispute-banner">
+            <view class="between">
+                <text class="bold dispute-title">争议处理中 · 资金已冻结</text>
+                <text class="status-pill status-danger">{{task.dispute.status}}</text>
+            </view>
+            <view class="small dispute-desc">{{task.dispute.description}}</view>
+            <view class="tiny muted dispute-note">平台已暂停自动结算，客服将依据聊天记录、签到与照片证据介入裁决。</view>
         </view>
 
         <view class="card timeline-card">
@@ -24,32 +33,148 @@
 
         <view wx:if="{{task.refund}}" class="card refund-card">
             <view class="between refund-head">
-                <text class="bold">退款申请</text>
+                <text class="bold">退款进度</text>
                 <text class="status-pill {{task.refundStatusClass}}">{{task.refundStatusText}}</text>
             </view>
             <view class="info-line"><text class="muted">退款金额</text><text class="price">¥{{task.refundAmountText}}</text></view>
             <view class="info-line"><text class="muted">申请原因</text><text class="info-value">{{task.refund.reason}}</text></view>
-            <view class="tiny muted refund-note">退款申请提交后由平台审核；审核通过后将原路退回微信支付账户。</view>
+            <view class="tiny muted refund-note">审核通过后将从微信托管资金原路退回支付账户。</view>
         </view>
 
-        <view wx:if="{{task.winner}}" class="card student-card">
-            <view class="student-row">
+        <view wx:if="{{task.winner}}" class="card sitter-card">
+            <view class="sitter-row">
                 <image class="avatar" src="{{task.winner.avatar}}" mode="aspectFill" />
                 <view class="grow">
-                    <view class="row student-name"><text class="bold">{{task.winner.name}}</text><text class="verified">已核验</text></view>
-                    <view class="tiny muted">评分 {{task.winner.rating}} · 完成 {{task.winner.doneCount}} 单</view>
+                    <view class="row sitter-name">
+                        <text class="bold">{{task.winner.name}}</text>
+                        <text class="verified">已核验</text>
+                    </view>
+                    <view class="tiny muted tabular">评分 {{task.winner.rating || '新入驻'}} · 已完成 {{task.winner.doneCount}} 单</view>
                 </view>
-                <view class="call-button" bindtap="callStudent">☎</view>
+                <view class="chat-pill" hover-class="tap-press" bindtap="openChat">
+                    <image class="chat-pill-icon" src="/assets/icons/chat.svg" mode="aspectFit" />
+                    <text>站内沟通</text>
+                </view>
             </view>
-            <view wx:if="{{task.addressDetail}}" class="address-box" bindtap="copyAddress">
-                <view class="row address-title"><text>⌖</text><text class="bold">{{task.addressDetail}}</text></view>
-                <view class="tiny muted address-note">仅向中选学生开放，访问留痕。点击复制地址。</view>
+            <view wx:if="{{task.addressDetail}}" class="address-box" hover-class="tap-press" bindtap="copyAddress">
+                <view class="row address-title"><image class="address-pin" src="/assets/icons/pin.svg" mode="aspectFit" /><text class="bold">{{task.addressDetail}}</text></view>
+                <view class="tiny muted address-note">仅向中选宠护师短期开放，访问留痕 · 点击复制</view>
             </view>
-            <view wx:if="{{task.status === 'BOOKED'}}" class="service-hint">学生将在预约时段上门，请保持电话畅通。</view>
+            <view wx:if="{{task.status === 'BOOKED'}}" class="service-hint">宠护师将在预约时段上门，如有钥匙交接细节请点「站内沟通」。</view>
         </view>
 
-        <view wx:if="{{task.photos.length}}" class="section">
-            <view class="section-head"><text class="section-title">服务凭证</text><text class="tiny muted">共 {{task.photos.length}} 张</text></view>
+        <view wx:if="{{task.fulfillment && task.fulfillment.hasAnyProof}}" class="section">
+            <view class="section-head">
+                <text class="section-title">可信履约报告</text>
+                <text class="trust-pill">{{task.status === 'IN_SERVICE' ? '现场服务进行中' : '相机现拍 · GPS 核验'}}</text>
+            </view>
+            <view class="card proof-card">
+                <view class="trust-metrics">
+                    <view class="trust-metric">
+                        <text class="tiny muted">现场停留</text>
+                        <text class="trust-metric-val tabular">{{task.fulfillment.durationText}}</text>
+                        <text class="tiny muted">标准 ≥{{task.fulfillment.minDurationMinutes}}分钟</text>
+                    </view>
+                    <view class="trust-metric">
+                        <text class="tiny muted">到门定位</text>
+                        <text class="trust-metric-val tabular">{{task.fulfillment.arriveDistanceText}}</text>
+                        <text class="tiny muted tabular">{{task.fulfillment.arrivedTimeText || '已签到'}}</text>
+                    </view>
+                    <view class="trust-metric">
+                        <text class="tiny muted">离场定位</text>
+                        <text class="trust-metric-val tabular">{{task.fulfillment.leftAt ? task.fulfillment.leaveDistanceText : '服务中'}}</text>
+                        <text class="tiny muted tabular">{{task.fulfillment.leftTimeText || '待离场'}}</text>
+                    </view>
+                </view>
+
+                <view class="proof-stages">
+                    <!-- 阶段 1：到门签到 -->
+                    <view class="proof-stage">
+                        <view class="stage-rail">
+                            <view class="stage-dot stage-dot-done">1</view>
+                            <view class="stage-line"></view>
+                        </view>
+                        <view class="stage-body">
+                            <view class="between stage-head">
+                                <text class="bold stage-title">到门签到</text>
+                                <text class="tiny muted tabular">{{task.fulfillment.arrivedTimeText || '已完成'}} · 距家 {{task.fulfillment.arriveDistanceText}}</text>
+                            </view>
+                            <image
+                                wx:if="{{task.fulfillment.arrivePhotoUrl}}"
+                                class="stage-single-photo"
+                                src="{{task.fulfillment.arrivePhotoUrl}}"
+                                mode="aspectFill"
+                                data-src="{{task.fulfillment.arrivePhotoUrl}}"
+                                bindtap="previewPhoto"
+                            />
+                            <view wx:else class="tiny muted stage-empty">已完成现场 GPS 签到</view>
+                        </view>
+                    </view>
+
+                    <!-- 阶段 2：照护清单与过程实拍 -->
+                    <view class="proof-stage">
+                        <view class="stage-rail">
+                            <view class="stage-dot {{task.fulfillment.processPhotoUrls.length ? 'stage-dot-done' : 'stage-dot-live'}}">2</view>
+                            <view class="stage-line"></view>
+                        </view>
+                        <view class="stage-body">
+                            <view class="between stage-head">
+                                <text class="bold stage-title">照护清单与过程实拍</text>
+                                <text class="tiny muted tabular">清单 {{task.fulfillment.checklistDoneCount}}/{{task.fulfillment.checklistTotalCount}}</text>
+                            </view>
+                            <view class="proof-check-tags" wx:if="{{task.fulfillment.checklistStatus.length}}">
+                                <view
+                                    wx:for="{{task.fulfillment.checklistStatus}}"
+                                    wx:key="label"
+                                    class="proof-check-tag {{item.done ? 'proof-check-tag-done' : ''}}"
+                                >{{item.done ? '✓ ' : '○ '}}{{item.label}}</view>
+                            </view>
+                            <view wx:if="{{task.fulfillment.processPhotoUrls.length}}" class="photo-grid stage-grid">
+                                <image
+                                    wx:for="{{task.fulfillment.processPhotoUrls}}"
+                                    wx:key="*this"
+                                    class="evidence-photo"
+                                    src="{{item}}"
+                                    mode="aspectFill"
+                                    data-src="{{item}}"
+                                    bindtap="previewPhoto"
+                                />
+                            </view>
+                            <view wx:else class="tiny muted stage-empty">宠护师正在现场照护并拍摄过程照片…</view>
+                        </view>
+                    </view>
+
+                    <!-- 阶段 3：离场关门确认 -->
+                    <view class="proof-stage proof-stage-last">
+                        <view class="stage-rail">
+                            <view class="stage-dot {{task.fulfillment.leftAt ? 'stage-dot-done' : ''}}">3</view>
+                        </view>
+                        <view class="stage-body">
+                            <view class="between stage-head">
+                                <text class="bold stage-title">离场关门反锁确认</text>
+                                <text class="tiny muted tabular">
+                                    {{task.fulfillment.leftAt ? (task.fulfillment.leftTimeText + ' · 距家 ' + task.fulfillment.leaveDistanceText) : '等待离场'}}
+                                </text>
+                            </view>
+                            <image
+                                wx:if="{{task.fulfillment.leavePhotoUrl}}"
+                                class="stage-single-photo"
+                                src="{{task.fulfillment.leavePhotoUrl}}"
+                                mode="aspectFill"
+                                data-src="{{task.fulfillment.leavePhotoUrl}}"
+                                bindtap="previewPhoto"
+                            />
+                            <view wx:else class="tiny muted stage-empty">
+                                {{task.fulfillment.leftAt ? '已完成离场定位核验' : '满最低停留时长后，宠护师将现拍关门确认照并提交'}}
+                            </view>
+                        </view>
+                    </view>
+                </view>
+            </view>
+        </view>
+
+        <view wx:elif="{{task.photos.length}}" class="section">
+            <view class="section-head"><text class="section-title">履约凭证</text><text class="tiny muted">共 {{task.photos.length}} 张</text></view>
             <view class="card evidence-card">
                 <view class="photo-grid">
                     <image
@@ -62,51 +187,102 @@
                         bindtap="previewPhoto"
                     />
                 </view>
-                <view class="tiny muted evidence-note">已完成：{{task.servicesInline}}　✓ 到场签到 ✓ 清单</view>
+                <view class="tiny muted evidence-note">已完成：{{task.servicesInline}} · ✓ 到场签到 ✓ 照护清单</view>
             </view>
         </view>
 
         <view class="section">
-            <view class="section-head"><text class="section-title">服务信息</text></view>
+            <view class="section-head"><text class="section-title">预约详情</text></view>
             <view class="card info-card">
-                <view class="info-line"><text class="muted">预约时间</text><text>{{task.serviceDateText}} {{task.timeWindow}}</text></view>
+                <view class="info-line"><text class="muted">服务品类</text><text class="bold">{{task.categoryLabel}}（{{task.visitDaysText}}）</text></view>
+                <view class="info-line"><text class="muted">预约时间</text><text class="tabular">{{task.serviceDateText}} {{task.timeWindow}}</text></view>
                 <view class="info-line"><text class="muted">服务项目</text><text class="info-value">{{task.servicesInline}}</text></view>
                 <view class="info-line"><text class="muted">服务小区</text><text>{{task.community}}</text></view>
-                <view class="info-line checklist-line"><text class="muted">照护清单</text><view class="checklist">{{task.checklist}}</view></view>
                 <view wx:if="{{task.note}}" class="note-box">{{task.note}}</view>
             </view>
         </view>
 
         <view class="section">
-            <view class="section-head"><text class="section-title">费用明细</text></view>
+            <view class="section-head">
+                <text class="section-title">托管账单明细</text>
+                <text wx:if="{{task.settlementStatusText}}" class="status-pill {{task.settlementStatusClass}}">{{task.settlementStatusText}}</text>
+            </view>
             <view class="card fee-card">
-                <view class="info-line"><text class="muted">服务成交价</text><text class="price">¥{{task.amountText}}</text></view>
+                <view class="info-line"><text class="muted">基础服务费</text><text class="tabular">¥{{task.baseAmountText}}</text></view>
+                <view class="info-line"><text class="muted">平台安心保障费（含托管/保险）</text><text class="tabular">¥{{task.ownerFeeText}}</text></view>
                 <view wx:if="{{task.paymentStatusText}}" class="info-line"><text class="muted">支付状态</text><text>{{task.paymentStatusText}}</text></view>
-                <view class="info-line"><text class="muted">平台服务费（10%）</text><text>¥{{task.feeText}}</text></view>
                 <view class="divider"></view>
-                <view class="info-line total-line"><text class="bold">学生预计实收</text><text class="bold">¥{{task.studentReceiveText}}</text></view>
-                <view class="tiny muted fee-note">支付总价即主人成交价，学生实收已扣除平台服务费。</view>
+                <view class="info-line total-line"><text class="bold">实付总额</text><text class="price">¥{{task.amountText}}</text></view>
+                <view class="tiny muted fee-note">资金由微信支付渠道冻结托管，验收通过或 24 小时无争议后结算给宠护师。</view>
             </view>
         </view>
 
         <view class="section action-section">
-            <button wx:if="{{task.status === 'PENDING_CONFIRM'}}" class="btn-primary" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="confirmOrder">确认验收</button>
-            <button wx:if="{{task.canRefund}}" class="btn-ghost" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="requestRefund">申请退款</button>
-            <button wx:if="{{task.status === 'COMPLETED' && !task.rated}}" class="btn-primary" bindtap="openRating">评价本次服务</button>
-            <view wx:if="{{task.status === 'COMPLETED' && task.rated}}" class="rated-box">★ 已评价 · 感谢你的反馈</view>
-            <button class="btn-ghost support-button" bindtap="contactSupport">对服务有疑问</button>
-            <button class="btn-ghost support-button" bindtap="rebook">再约一次</button>
+            <button wx:if="{{task.status === 'PENDING_CONFIRM'}}" class="btn-primary" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="confirmOrder">确认验收并释放结算</button>
+            <button wx:if="{{task.isDone && !task.rated}}" class="btn-primary" bindtap="openRating">评价本次服务</button>
+            <view wx:if="{{task.isDone && task.rated}}" class="rated-box">★ 已完成评价 · 感谢你的真实反馈</view>
+            <button wx:if="{{task.winner && task.isDone}}" class="btn-secondary" bindtap="rebookDirect">再约 {{task.winner.name}}（熟人降佣）</button>
+            <button wx:if="{{task.canRefund}}" class="btn-ghost" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="requestRefund">取消预约并申请退款</button>
+            <button wx:if="{{task.canDispute}}" class="btn-danger" bindtap="openDisputeSheet">上报异常并冻结结算</button>
         </view>
     </block>
 </view>
 
+<!-- 站内沟通 Sheet -->
+<view wx:if="{{showChat}}" class="sheet-mask" bindtap="closeChat">
+    <view class="sheet chat-sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">订单站内沟通</text>
+            <view class="sheet-close" bindtap="closeChat">×</view>
+        </view>
+        <view class="tiny muted chat-tip">沟通记录将作为履约与争议凭证留存，请勿脱离平台私下转账。</view>
+        <scroll-view class="chat-list" scroll-y>
+            <view wx:if="{{!messages.length}}" class="empty">暂无消息，可在此沟通钥匙交接与喂养细节</view>
+            <view wx:for="{{messages}}" wx:key="id" class="chat-item {{item.senderRole === 'OWNER' ? 'chat-mine' : ''}}">
+                <view class="tiny muted chat-meta">{{item.senderName}}</view>
+                <view class="chat-bubble {{item.senderRole === 'OWNER' ? 'chat-bubble-mine' : ''}}">{{item.content}}</view>
+            </view>
+        </scroll-view>
+        <view class="chat-composer">
+            <input class="input chat-input" value="{{chatDraft}}" bindinput="onChatInput" placeholder="输入钥匙交接、喂养细节…" confirm-type="send" bindconfirm="sendChat" />
+            <button class="btn-primary chat-send" loading="{{chatSending}}" disabled="{{chatSending}}" bindtap="sendChat">发送</button>
+        </view>
+    </view>
+</view>
+
+<!-- 争议冻结 Sheet -->
+<view wx:if="{{showDispute}}" class="sheet-mask" bindtap="closeDisputeSheet">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">上报异常并冻结结算</text>
+            <view class="sheet-close" bindtap="closeDisputeSheet">×</view>
+        </view>
+        <view class="small muted sheet-intro">提交后系统将立即冻结该笔托管资金，由人工客服介入核查处理。</view>
+        <view class="chips dispute-chips">
+            <view
+                wx:for="{{disputeCategories}}"
+                wx:key="value"
+                class="chip {{disputeCategory === item.value ? 'chip-active' : ''}}"
+                data-value="{{item.value}}"
+                bindtap="selectDisputeCategory"
+            >{{item.label}}</view>
+        </view>
+        <textarea class="textarea dispute-textarea" maxlength="500" value="{{disputeDesc}}" bindinput="onDisputeInput" placeholder="请详细描述遇到的问题（如未按清单照护、宠物异常、门锁问题等）" />
+        <button class="btn-danger sheet-submit" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="submitDispute">确认上报并冻结资金</button>
+    </view>
+</view>
+
+<!-- 评价 Sheet -->
 <view wx:if="{{showRating}}" class="sheet-mask" bindtap="closeRating">
     <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
         <view class="sheet-head">
             <text class="sheet-title">评价本次服务</text>
             <view class="sheet-close" bindtap="closeRating">×</view>
         </view>
-        <view class="rating-tip">你的评价会帮助其他主人选择可靠的服务学生。</view>
+        <view class="small muted sheet-intro">你的打分与评价仅用于平台智能匹配与其他主人参考，不对宠护师本人公开，请放心如实反馈。</view>
         <view class="star-row">
             <view
                 wx:for="{{starOptions}}"
@@ -116,7 +292,8 @@
                 bindtap="selectStar"
             >★</view>
         </view>
-        <view class="rating-value">{{stars}} 星</view>
-        <button class="btn-primary rating-submit" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="submitRating">提交评价</button>
+        <view class="rating-value bold">{{stars}} 星</view>
+        <textarea class="textarea rating-textarea" maxlength="300" value="{{ratingComment}}" bindinput="onRatingComment" placeholder="分享服务细节：是否准时、按清单喂食、环境清洁度与宠物状态（选填）" />
+        <button class="btn-primary sheet-submit" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="submitRating">提交评价</button>
     </view>
 </view>

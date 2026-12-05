@@ -1,66 +1,108 @@
-<nav-bar title="任务大厅" right-text="主人端" bind:right="goOwner" />
+<nav-bar title="接单大厅" right-text="主人端" bind:right="goOwner" />
 
 <view class="page hall-page">
-    <view wx:if="{{loading}}" class="loading-wrap">正在寻找附近任务…</view>
+    <view wx:if="{{loading}}" class="loading-wrap">正在帮你寻找附近毛孩子…</view>
 
-    <view wx:elif="{{error}}" class="card empty">
-        {{error}}
-        <button class="btn-secondary retry" bindtap="retry">重新加载</button>
-        <button wx:if="{{locationDenied}}" class="btn-secondary retry" bindtap="openLocationSetting">打开定位权限</button>
+    <view wx:elif="{{error}}" class="card empty-error">
+        <view class="bold">暂时无法获取附近任务</view>
+        <view class="small muted error-desc">{{error}}</view>
+        <button class="btn-sage retry" bindtap="retry">再试一次</button>
+        <button wx:if="{{locationDenied}}" class="btn-ghost retry" bindtap="openLocationSetting">开启定位权限</button>
     </view>
 
     <block wx:else>
-        <view class="hall-hero">
-            <view class="hall-kicker">⌖ {{student.serviceRadiusKm}} 公里接单范围 · 海淀区马连洼街道</view>
-            <view class="hall-title">附近 {{availableCount}} 个喂宠任务</view>
-            <view class="hall-subtitle">按预算与距离排序，报价对其他服务者保密</view>
-            <view class="hall-stat-row">
-                <view class="hall-stat"><text class="hall-stat-value">{{student.doneCount}}</text><text class="hall-stat-label">累计服务</text></view>
-                <view class="hall-stat-divider"></view>
-                <view class="hall-stat"><text class="hall-stat-value">{{student.rating}}</text><text class="hall-stat-label">服务评分</text></view>
-                <view class="hall-stat-divider"></view>
-                <view class="hall-stat"><text class="hall-stat-value">{{student.serviceRadiusKm}}km</text><text class="hall-stat-label">接单半径</text></view>
+        <!-- 轻盈开放式问候头，告别沉重数据看板盒 -->
+        <view class="hall-header">
+            <view class="between hall-top-row">
+                <view class="row hall-kicker">
+                    <image class="inline-icon" src="/assets/icons/pin.svg" mode="aspectFit" />
+                    <text>{{student.serviceRadiusKm}} km 接单范围 · 按当前定位匹配</text>
+                </view>
+                <text wx:if="{{student.earlyBirdRemaining > 0}}" class="eb-pill">早鸟 0 佣金剩 {{student.earlyBirdRemaining}} 单</text>
+            </view>
+            <view class="hall-title tabular">附近 {{filteredTasks.length}} 位毛孩子等你照护</view>
+            <view class="hall-subtitle">按距离与时间排序 · 报价仅主人可见，放心响应</view>
+
+            <view class="hall-stat-strip">
+                <view class="stat-pill">
+                    <text class="stat-val tabular">{{student.doneCount}}</text>
+                    <text class="tiny muted">累计完单</text>
+                </view>
+                <view class="stat-pill">
+                    <text class="stat-val stat-val-warm tabular">{{student.earlyBirdRemaining || 0}} 单</text>
+                    <text class="tiny muted">早鸟 0 佣金</text>
+                </view>
+                <view class="stat-pill">
+                    <text class="stat-val tabular">{{student.serviceRadiusKm}}km</text>
+                    <text class="tiny muted">服务半径</text>
+                </view>
             </view>
         </view>
 
-        <view class="safety-note {{student.verified ? '' : 'safety-note-warning'}}" bindtap="goVerify">
-            <text class="safety-icon">{{student.verified ? '✓' : '!'}}</text>
-            {{student.verified ? '实名与在校状态已核验，成交前隐藏主人门牌' : '尚未完成学籍认证，点击去认证后即可报价'}}
+        <!-- 实名/徽章轻状态条 -->
+        <view class="trust-pill-card {{canTakeOrders ? '' : 'trust-pill-warn'}}" hover-class="tap-press" bindtap="goVerify">
+            <view class="trust-badge">
+                <image
+                    class="trust-icon"
+                    src="{{canTakeOrders ? '/assets/icons/shield.svg' : '/assets/icons/alert.svg'}}"
+                    mode="aspectFit"
+                />
+            </view>
+            <view class="grow">
+                <view class="small bold">{{canTakeOrders ? '18+ 实名核验已通过，随时可接单' : '先完成 18+ 实名核验，就能接单报价啦'}}</view>
+                <view class="tiny muted trust-sub">{{student.verified ? '已点亮「高校学籍徽章」，主人端优先推荐' : '可选补充高校学籍或养宠经历，提升中选率'}}</view>
+            </view>
+            <text class="trust-arrow">›</text>
         </view>
 
-        <view class="section">
+        <view class="chips filter-chips">
+            <view class="chip {{categoryFilter === 'ALL' ? 'chip-sitter-active' : ''}}" data-value="ALL" bindtap="selectCategoryFilter">全部品类</view>
+            <view class="chip {{categoryFilter === 'FEEDING' ? 'chip-sitter-active' : ''}}" data-value="FEEDING" bindtap="selectCategoryFilter">上门喂养</view>
+            <view class="chip {{categoryFilter === 'WALKING' ? 'chip-sitter-active' : ''}}" data-value="WALKING" bindtap="selectCategoryFilter">上门遛狗</view>
+        </view>
+
+        <view class="section hall-section">
             <view class="section-head">
-                <text class="section-title">可报价任务</text>
-                <text class="tiny muted">剩余时间实时更新</text>
+                <text class="section-title">可响应的照护需求</text>
+                <text class="tiny muted">实时倒计时</text>
             </view>
-            <view wx:if="{{tasks.length}}" class="hall-task-list">
-                <view class="card hall-task" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="goTask">
+            <view wx:if="{{filteredTasks.length}}" class="hall-task-list">
+                <view class="card hall-task" hover-class="tap-press" wx:for="{{filteredTasks}}" wx:key="id" data-id="{{item.id}}" bindtap="goTask">
                     <view class="hall-task-head">
                         <image class="hall-pet" src="{{item.pet.image}}" mode="aspectFill" />
                         <view class="grow">
                             <view class="between">
-                                <text class="hall-task-name">{{item.pet.name}} · {{item.pet.breed}} · {{item.pet.age}}</text>
-                                <text class="status-pill status-primary">{{item.remainingText}}</text>
+                                <text class="hall-task-name">{{item.pet.name}} · {{item.categoryLabel}}</text>
+                                <text class="status-pill status-primary tabular">{{item.remainingText}}</text>
                             </view>
-                            <view class="hall-task-location">⌖ {{item.community}}<text wx:if="{{item.distanceText}}"> · 约 {{item.distanceText}}km</text></view>
+                            <view class="row tiny muted hall-task-location">
+                                <image class="mini-icon" src="/assets/icons/pin.svg" mode="aspectFit" />
+                                <text class="location-text">{{item.community}}<text wx:if="{{item.distanceText}}"> · 约 {{item.distanceText}}km</text> · {{item.visitDaysText}}</text>
+                            </view>
                         </view>
                     </view>
                     <view class="hall-meta-row">
-                        <view class="hall-meta"><text class="tiny muted">服务时间</text><text class="small">{{item.serviceDateText}} {{item.timeWindow}}</text></view>
-                        <view class="hall-meta hall-meta-right"><text class="tiny muted">{{item.fixedMode ? '一口价' : '预算上限'}}</text><text class="hall-price">¥{{item.budgetText}}</text></view>
+                        <view class="hall-meta">
+                            <text class="tiny muted">预约时段</text>
+                            <text class="small bold tabular">{{item.serviceDateText}} {{item.timeWindow}}</text>
+                        </view>
+                        <view class="hall-meta hall-meta-right">
+                            <text class="tiny muted">{{item.modeLabel}}</text>
+                            <text class="hall-price tabular">¥{{item.budgetText}}</text>
+                        </view>
                     </view>
-                    <view class="hall-services">{{item.servicesText}}</view>
+                    <view class="small hall-services">{{item.servicesText}}</view>
                     <view class="between hall-task-foot">
-                        <text class="tiny muted">预计到手 ¥{{item.suggestedText}} 起</text>
-                        <text wx:if="{{item.myBidText}}" class="my-bid">已报价 ¥{{item.myBidText}} · 可修改</text>
-                        <text wx:else class="quote-link">查看并报价 ›</text>
+                        <text class="tiny muted tabular">{{item.netHint}}</text>
+                        <text wx:if="{{item.myBidText}}" class="my-bid">已报价 ¥{{item.myBidText}} ›</text>
+                        <text wx:else class="quote-link">去看看并响应 ›</text>
                     </view>
                 </view>
             </view>
-            <view wx:else class="empty-state">
-                <view class="empty-emoji">🐾</view>
-                <view class="bold">附近暂无任务</view>
-                <view class="tiny muted">主人发布新任务后会出现在这里</view>
+            <view wx:else class="card empty-state">
+                <image class="empty-paw" src="/assets/icons/paw-sage.svg" mode="aspectFit" />
+                <view class="bold">附近暂时没有新的照护需求</view>
+                <view class="small muted empty-desc">邻居发布新预约后，会第一时间出现在这里</view>
             </view>
         </view>
     </block>

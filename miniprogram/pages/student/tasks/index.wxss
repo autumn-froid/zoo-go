@@ -48,14 +48,14 @@
     margin-top: 20rpx;
     padding: 16rpx 18rpx;
     border-radius: 16rpx;
-    background: #f7f5f2;
+    background: #faf6f0;
 }
 
 .progress-dot {
     width: 12rpx;
     height: 12rpx;
     border-radius: 50%;
-    background: #14b8a6;
+    background: #4e8a6e;
 }
 
 .progress-arrow {

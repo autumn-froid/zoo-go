@@ -83,32 +83,31 @@
 .identity-input {
     box-sizing: border-box;
     width: 100%;
-    height: 84rpx;
-    padding: 0 22rpx;
-    border: 1rpx solid #e5e7eb;
-    border-radius: 14rpx;
-    color: #111827;
+    height: 90rpx;
+    padding: 0 28rpx;
+    border-radius: 26rpx;
+    color: #2e2622;
     font-size: 28rpx;
-    background: #f9fafb;
+    background: #f3ece2;
 }
 
 .consent-title {
     margin-top: 30rpx;
-    color: #374151;
-    font-size: 25rpx;
+    color: #2e2622;
+    font-size: 26rpx;
     font-weight: 700;
 }
 
 .consent-box {
     box-sizing: border-box;
     height: 220rpx;
-    margin-top: 12rpx;
-    padding: 20rpx;
-    border-radius: 14rpx;
-    color: #6b7280;
+    margin-top: 14rpx;
+    padding: 22rpx 24rpx;
+    border-radius: 24rpx;
+    color: #6f635b;
     font-size: 23rpx;
     line-height: 1.7;
-    background: #f9fafb;
+    background: #faf6f0;
 }
 
 .consent-row {
@@ -123,6 +122,24 @@
 
 .submit-button {
     margin-top: 28rpx;
+}
+
+.retry-button {
+    margin-top: 16rpx;
+}
+
+.provider-pill {
+    padding: 6rpx 16rpx;
+    border-radius: 999rpx;
+    font-size: 22rpx;
+    font-weight: 600;
+    color: #6f635b;
+    background: #f3ece2;
+}
+
+.provider-pill-live {
+    color: #386a52;
+    background: #e6f2ec;
 }
 
 .policy-note {

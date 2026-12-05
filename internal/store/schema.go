@@ -23,6 +23,12 @@ CREATE TABLE IF NOT EXISTS users (
     service_latitude REAL NOT NULL DEFAULT 0,
     service_longitude REAL NOT NULL DEFAULT 0,
     location_updated_at TEXT NOT NULL DEFAULT '',
+    intro TEXT NOT NULL DEFAULT '',
+    early_bird INTEGER NOT NULL DEFAULT 0,
+    early_bird_quota INTEGER NOT NULL DEFAULT 10,
+    early_bird_used INTEGER NOT NULL DEFAULT 0,
+    accepted_categories_json TEXT NOT NULL DEFAULT '["FEEDING","WALKING"]',
+    max_dog_weight_kg REAL NOT NULL DEFAULT 15,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -74,16 +80,23 @@ CREATE TABLE IF NOT EXISTS tasks (
     id TEXT PRIMARY KEY,
     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     pet_id TEXT NOT NULL,
+    pet_ids_json TEXT NOT NULL DEFAULT '[]',
     pet_snapshot TEXT NOT NULL,
+    pets_snapshot TEXT NOT NULL DEFAULT '[]',
+    service_category TEXT NOT NULL DEFAULT 'FEEDING',
     mode TEXT NOT NULL,
     status TEXT NOT NULL,
     budget_fen INTEGER NOT NULL CHECK (budget_fen >= 0),
     price_fen INTEGER NOT NULL DEFAULT 0 CHECK (price_fen >= 0),
     service_date TEXT NOT NULL,
     service_date_text TEXT NOT NULL,
+    visit_days INTEGER NOT NULL DEFAULT 1 CHECK (visit_days >= 1 AND visit_days <= 7),
     time_window TEXT NOT NULL,
     start_at TEXT NOT NULL,
     services_json TEXT NOT NULL,
+    walk_duration_min INTEGER NOT NULL DEFAULT 0,
+    dog_weight_kg REAL NOT NULL DEFAULT 0,
+    target_sitter_id TEXT NOT NULL DEFAULT '',
     community TEXT NOT NULL,
     location_name TEXT NOT NULL DEFAULT '',
     latitude REAL NOT NULL DEFAULT 0,
@@ -126,11 +139,17 @@ CREATE TABLE IF NOT EXISTS orders (
     bid_id TEXT NOT NULL,
     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    service_category TEXT NOT NULL DEFAULT 'FEEDING',
+    base_amount_fen INTEGER NOT NULL DEFAULT 0 CHECK (base_amount_fen >= 0),
+    owner_fee_fen INTEGER NOT NULL DEFAULT 0 CHECK (owner_fee_fen >= 0),
+    sitter_fee_fen INTEGER NOT NULL DEFAULT 0 CHECK (sitter_fee_fen >= 0),
     amount_fen INTEGER NOT NULL CHECK (amount_fen >= 0),
     fee_fen INTEGER NOT NULL CHECK (fee_fen >= 0),
     student_fen INTEGER NOT NULL CHECK (student_fen >= 0),
+    fee_rule_snapshot TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
     payment_key TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     paid_at TEXT,
     check_in_at TEXT,
@@ -141,8 +160,9 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_payment_key
     ON orders(payment_key) WHERE payment_key <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_active_task
-    ON orders(task_id) WHERE status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM');
+    ON orders(task_id) WHERE status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'DISPUTED');
 CREATE INDEX IF NOT EXISTS idx_orders_student ON orders(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_pair_status ON orders(owner_id, student_id, status);
 
 CREATE TABLE IF NOT EXISTS student_slots (
     student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -359,6 +379,130 @@ CREATE TABLE IF NOT EXISTS pilot_leads (
 CREATE INDEX IF NOT EXISTS idx_pilot_leads_created ON pilot_leads(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_pilot_leads_phone_created ON pilot_leads(phone, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pilot_leads_status ON pilot_leads(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS fee_rules (
+    id TEXT PRIMARY KEY,
+    service_category TEXT NOT NULL UNIQUE,
+    owner_fee_bps INTEGER NOT NULL CHECK (owner_fee_bps >= 0 AND owner_fee_bps <= 3000),
+    owner_fee_cap_fen INTEGER NOT NULL DEFAULT 0 CHECK (owner_fee_cap_fen >= 0),
+    owner_fee_min_fen INTEGER NOT NULL DEFAULT 0 CHECK (owner_fee_min_fen >= 0),
+    sitter_fee_bps INTEGER NOT NULL CHECK (sitter_fee_bps >= 0 AND sitter_fee_bps <= 3000),
+    repeat_tier2_min_orders INTEGER NOT NULL DEFAULT 1,
+    repeat_tier2_owner_fee_bps INTEGER NOT NULL DEFAULT 500,
+    repeat_tier2_sitter_fee_bps INTEGER NOT NULL DEFAULT 1000,
+    repeat_tier3_min_orders INTEGER NOT NULL DEFAULT 3,
+    repeat_tier3_owner_fee_bps INTEGER NOT NULL DEFAULT 400,
+    repeat_tier3_owner_fee_cap_fen INTEGER NOT NULL DEFAULT 990,
+    repeat_tier3_sitter_fee_bps INTEGER NOT NULL DEFAULT 800,
+    early_bird_quota INTEGER NOT NULL DEFAULT 10,
+    active INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS task_visits (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL DEFAULT '',
+    day_index INTEGER NOT NULL CHECK (day_index >= 1 AND day_index <= 7),
+    visit_date TEXT NOT NULL,
+    time_window TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    check_in_at TEXT,
+    check_in_lat REAL NOT NULL DEFAULT 0,
+    check_in_lng REAL NOT NULL DEFAULT 0,
+    completed_at TEXT,
+    photos_json TEXT NOT NULL DEFAULT '[]',
+    checklist_done_json TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT '',
+    UNIQUE(task_id, day_index)
+);
+CREATE INDEX IF NOT EXISTS idx_task_visits_order ON task_visits(order_id, day_index);
+
+CREATE TABLE IF NOT EXISTS settlement_records (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    sitter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    owner_pay_fen INTEGER NOT NULL CHECK (owner_pay_fen >= 0),
+    base_amount_fen INTEGER NOT NULL CHECK (base_amount_fen >= 0),
+    owner_fee_fen INTEGER NOT NULL CHECK (owner_fee_fen >= 0),
+    sitter_fee_fen INTEGER NOT NULL CHECK (sitter_fee_fen >= 0),
+    sitter_payout_fen INTEGER NOT NULL CHECK (sitter_payout_fen >= 0),
+    platform_revenue_fen INTEGER NOT NULL CHECK (platform_revenue_fen >= 0),
+    status TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'WECHAT_PARTNER_PENDING',
+    out_order_no TEXT NOT NULL UNIQUE,
+    channel_order_id TEXT NOT NULL DEFAULT '',
+    hold_reason TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    early_bird_applied INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    eligible_at TEXT,
+    settled_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK (owner_pay_fen = base_amount_fen + owner_fee_fen),
+    CHECK (owner_pay_fen = sitter_payout_fen + platform_revenue_fen),
+    CHECK (platform_revenue_fen = owner_fee_fen + sitter_fee_fen)
+);
+CREATE INDEX IF NOT EXISTS idx_settlements_status ON settlement_records(status, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_settlements_sitter ON settlement_records(sitter_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS disputes (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    opened_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    opened_role TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    evidence_photos_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'OPEN',
+    resolution TEXT NOT NULL DEFAULT '',
+    resolved_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_disputes_active_order
+    ON disputes(order_id) WHERE status IN ('OPEN', 'UNDER_REVIEW');
+CREATE INDEX IF NOT EXISTS idx_disputes_status ON disputes(status, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS reviews (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    reviewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reviewee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    stars INTEGER NOT NULL CHECK (stars >= 1 AND stars <= 5),
+    dimensions_json TEXT NOT NULL DEFAULT '{}',
+    comment TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE(order_id, role)
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_reviewee ON reviews(reviewee_id, role, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS order_messages (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sender_role TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    image TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_order_messages_order ON order_messages(order_id, created_at ASC, id ASC);
+
+CREATE TABLE IF NOT EXISTS sitter_payout_accounts (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL DEFAULT 'WECHAT_PARTNER',
+    sub_mchid TEXT NOT NULL DEFAULT '',
+    receiver_openid TEXT NOT NULL DEFAULT '',
+    receiver_name_enc TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'PENDING_ONBOARDING',
+    updated_at TEXT NOT NULL
+);
 `
 
 var defaultServiceAreas = []struct {

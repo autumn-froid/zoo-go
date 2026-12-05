@@ -1,32 +1,34 @@
-<nav-bar title="编辑个人资料" back />
+<nav-bar title="我的名片" back />
 
-<view class="page profile-page">
-    <view wx:if="{{loading}}" class="loading-wrap">正在加载个人资料…</view>
+<view class="page page-no-tab profile-page">
+    <view wx:if="{{loading}}" class="loading-wrap">正在加载你的资料…</view>
 
     <block wx:else>
-        <view class="card avatar-card">
+        <view class="avatar-hero">
             <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
                 <image wx:if="{{avatarPreview}}" class="avatar-image" src="{{avatarPreview}}" mode="aspectFill" />
                 <view wx:else class="avatar-image avatar-placeholder">{{initials}}</view>
-                <view class="camera-badge">＋</view>
+                <view class="camera-badge">
+                    <image class="camera-badge-svg" src="/assets/icons/camera.svg" mode="aspectFit" />
+                </view>
             </button>
-            <view class="avatar-title">设置头像</view>
-            <view class="tiny muted avatar-desc">点击头像，从微信头像或相册中选择</view>
+            <view class="avatar-title">换个亲切的头像</view>
+            <view class="tiny muted avatar-desc">点头像可以直接选微信头像，或换一张毛孩子的萌照</view>
         </view>
 
         <view class="card form-card">
-            <view class="form-label">昵称</view>
+            <view class="field-prompt">邻居们怎么称呼你？</view>
             <input
-                class="name-input"
+                class="soft-field"
                 type="nickname"
                 maxlength="24"
                 value="{{name}}"
                 bindinput="onNameInput"
-                placeholder="点击使用微信昵称"
+                placeholder="点这里填入微信昵称，或起个好记的名字"
             />
-            <view class="field-hint">微信登录只提供 OpenID，不会自动返回微信昵称和头像；需要在这里主动设置一次。</view>
+            <view class="tiny muted field-hint">昵称与头像会展示在预约沟通和邻里动态中，随时可以修改。</view>
         </view>
 
-        <button class="btn-primary save-button" loading="{{saving}}" disabled="{{saving}}" bindtap="save">保存资料</button>
+        <button class="btn-primary save-button" loading="{{saving}}" disabled="{{saving}}" bindtap="save">保存我的名片</button>
     </block>
 </view>
