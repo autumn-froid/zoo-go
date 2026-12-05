@@ -8,6 +8,13 @@ const TIMELINE = [
     {key: 'COMPLETED', label: '已完成'},
 ]
 
+const DISPUTE_CATEGORIES = [
+    {value: 'INCOMPLETE_SERVICE', label: '照护未完成'},
+    {value: 'PET_SAFETY', label: '宠物安全异常'},
+    {value: 'PROPERTY_ISSUE', label: '门锁/财物异常'},
+    {value: 'NO_SHOW', label: '未按时上门'},
+]
+
 Page({
     data: {
         id: '',
@@ -17,7 +24,16 @@ Page({
         timeline: [],
         showRating: false,
         stars: 5,
+        ratingComment: '',
         starOptions: [1, 2, 3, 4, 5].map((value) => ({value})),
+        showChat: false,
+        messages: [],
+        chatDraft: '',
+        chatSending: false,
+        showDispute: false,
+        disputeCategories: DISPUTE_CATEGORIES,
+        disputeCategory: 'INCOMPLETE_SERVICE',
+        disputeDesc: '',
     },
 
     onLoad(options) {
@@ -46,7 +62,8 @@ Page({
                 return
             }
             const decorated = decorateTask(task)
-            const currentIndex = Math.max(0, TIMELINE.findIndex((item) => item.key === task.status))
+            const statusForTimeline = task.status === 'SETTLED' ? 'COMPLETED' : task.status
+            const currentIndex = Math.max(0, TIMELINE.findIndex((item) => item.key === statusForTimeline))
             const timeline = TIMELINE.map((item, index) => ({
                 ...item,
                 done: index <= currentIndex,
@@ -60,12 +77,89 @@ Page({
         }
     },
 
-    callStudent() {
-        wx.showModal({
-            title: '平台虚拟号',
-            content: '为保护双方隐私，请通过平台客服转联系服务学生。',
-            showCancel: false,
-        })
+    async openChat() {
+        tapFeedback()
+        this.setData({showChat: true})
+        await this.loadMessages()
+    },
+
+    closeChat() {
+        this.setData({showChat: false})
+    },
+
+    async loadMessages() {
+        try {
+            const messages = await request(`/v1/orders/${this.data.id}/messages`)
+            this.setData({messages: messages || []})
+        } catch (error) {
+            wx.showToast({title: error.message, icon: 'none'})
+        }
+    },
+
+    onChatInput(event) {
+        this.setData({chatDraft: event.detail.value})
+    },
+
+    async sendChat() {
+        const content = this.data.chatDraft.trim()
+        if (!content || this.data.chatSending) {
+            return
+        }
+        this.setData({chatSending: true})
+        try {
+            await request(`/v1/orders/${this.data.id}/messages`, {
+                method: 'POST',
+                data: {content},
+            })
+            this.setData({chatDraft: ''})
+            await this.loadMessages()
+        } catch (error) {
+            wx.showToast({title: error.message, icon: 'none'})
+        } finally {
+            this.setData({chatSending: false})
+        }
+    },
+
+    openDisputeSheet() {
+        tapFeedback()
+        this.setData({showDispute: true})
+    },
+
+    closeDisputeSheet() {
+        this.setData({showDispute: false})
+    },
+
+    selectDisputeCategory(event) {
+        this.setData({disputeCategory: event.currentTarget.dataset.value})
+    },
+
+    onDisputeInput(event) {
+        this.setData({disputeDesc: event.detail.value})
+    },
+
+    async submitDispute() {
+        const description = this.data.disputeDesc.trim()
+        if (!description) {
+            wx.showToast({title: '请填写异常说明', icon: 'none'})
+            return
+        }
+        if (this.data.actionLoading) {
+            return
+        }
+        this.setData({actionLoading: true})
+        try {
+            await request(`/v1/orders/${this.data.id}/disputes`, {
+                method: 'POST',
+                data: {category: this.data.disputeCategory, description},
+            })
+            this.setData({showDispute: false, disputeDesc: ''})
+            wx.showToast({title: '已上报并冻结结算', icon: 'success'})
+            await this.loadOrder(false)
+        } catch (error) {
+            wx.showToast({title: error.message, icon: 'none'})
+        } finally {
+            this.setData({actionLoading: false})
+        }
     },
 
     copyAddress() {
@@ -77,7 +171,14 @@ Page({
 
     previewPhoto(event) {
         const current = event.currentTarget.dataset.src
-        wx.previewImage({current, urls: this.data.task.photos})
+        const task = this.data.task
+        const urls = (task && task.fulfillment && task.fulfillment.allProofPhotos && task.fulfillment.allProofPhotos.length)
+            ? task.fulfillment.allProofPhotos
+            : (task && task.photos) || []
+        if (!urls.length) {
+            return
+        }
+        wx.previewImage({current, urls})
     },
 
     confirmOrder() {
@@ -87,9 +188,9 @@ Page({
         }
         wx.showModal({
             title: '确认验收',
-            content: '确认服务已完成且凭证无误？验收后订单将完成。',
+            content: '确认服务已完成且凭证无误？验收后托管资金将解锁并结算给宠护师。',
             confirmText: '确认验收',
-            confirmColor: '#EA580C',
+            confirmColor: '#4E8A6E',
             success: async (result) => {
                 if (!result.confirm) {
                     return
@@ -100,8 +201,11 @@ Page({
                         method: 'POST',
                         data: {},
                     })
-                    wx.showToast({title: '验收完成', icon: 'success'})
+                    wx.showToast({title: '验收完成，请为本次服务打分', icon: 'none'})
                     await this.loadOrder(false)
+                    if (this.data.task && !this.data.task.rated) {
+                        this.setData({showRating: true})
+                    }
                 } catch (error) {
                     wx.showToast({title: error.message, icon: 'none'})
                 } finally {
@@ -126,6 +230,10 @@ Page({
         this.setData({stars: Number(event.currentTarget.dataset.value)})
     },
 
+    onRatingComment(event) {
+        this.setData({ratingComment: event.detail.value})
+    },
+
     async submitRating() {
         if (this.data.actionLoading) {
             return
@@ -134,10 +242,14 @@ Page({
         try {
             await request(`/v1/orders/${this.data.id}/rate`, {
                 method: 'POST',
-                data: {stars: this.data.stars},
+                data: {
+                    role: 'OWNER',
+                    stars: this.data.stars,
+                    comment: this.data.ratingComment.trim(),
+                },
             })
-            this.setData({showRating: false})
-            wx.showToast({title: '评价成功', icon: 'success'})
+            this.setData({showRating: false, ratingComment: ''})
+            wx.showToast({title: '评价已提交', icon: 'success'})
             await this.loadOrder(false)
         } catch (error) {
             wx.showToast({title: error.message, icon: 'none'})
@@ -152,12 +264,12 @@ Page({
             return
         }
         wx.showModal({
-            title: '申请退款',
-            content: '退款提交后进入人工审核，审核通过后原路退回微信支付账户。',
+            title: '取消并申请退款',
+            content: '退款审核通过后，费用将从托管通道原路退回微信支付账户。',
             editable: true,
             placeholderText: '请填写退款原因（选填）',
-            confirmText: '提交申请',
-            confirmColor: '#EA580C',
+            confirmText: '提交退款',
+            confirmColor: '#DF7A4B',
             success: async (result) => {
                 if (!result.confirm) {
                     return
@@ -179,15 +291,15 @@ Page({
         })
     },
 
-    contactSupport() {
-        wx.showModal({
-            title: '联系客服',
-            content: '已为你打开售后咨询入口，请通过平台客服提交订单号与问题说明。',
-            showCancel: false,
-        })
-    },
-
-    rebook() {
+    rebookDirect() {
+        tapFeedback()
+        const winner = this.data.task && this.data.task.winner
+        if (winner && winner.id) {
+            wx.navigateTo({
+                url: `/pages/owner/publish/index?mode=direct&sitterId=${encodeURIComponent(winner.id)}&sitterName=${encodeURIComponent(winner.name || '')}`,
+            })
+            return
+        }
         wx.navigateTo({url: '/pages/owner/publish/index'})
     },
 })

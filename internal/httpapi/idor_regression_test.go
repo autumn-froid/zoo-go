@@ -122,7 +122,7 @@ func IDRGSubmitBid(t *testing.T, api *testAPI, taskID, studentID string, priceFe
 	return view.MyBid.ID
 }
 
-func IDRGAwardTask(t *testing.T, api *testAPI, ownerID, taskID, bidID string) string {
+func IDRGAwardTask(t *testing.T, api *testAPI, ownerID, taskID, bidID string) (string, int64) {
 	t.Helper()
 	awarded, err := api.st.AwardTask(taskID, domain.AwardRequest{OwnerID: ownerID, BidID: bidID}, time.Now())
 	if err != nil {
@@ -131,7 +131,10 @@ func IDRGAwardTask(t *testing.T, api *testAPI, ownerID, taskID, bidID string) st
 	if awarded.OrderID == "" {
 		t.Fatal("AwardTask() returned no order id")
 	}
-	return awarded.OrderID
+	if awarded.PriceFen <= 0 {
+		t.Fatalf("AwardTask() returned invalid priceFen = %d", awarded.PriceFen)
+	}
+	return awarded.OrderID, awarded.PriceFen
 }
 
 func IDRGPayOrder(t *testing.T, api *testAPI, orderID, ownerID string, amountFen int64) {
@@ -380,7 +383,7 @@ func TestIDRGClosedTaskViewAuthorizationMatrix(t *testing.T) {
 	taskID := IDRGPublishTask(t, api, actors.OwnerID, "09:00-10:00")
 	winnerBidID := IDRGSubmitBid(t, api, taskID, actors.WinnerID, 4500)
 	loserBidID := IDRGSubmitBid(t, api, taskID, actors.LoserID, 4300)
-	orderID := IDRGAwardTask(t, api, actors.OwnerID, taskID, winnerBidID)
+	orderID, priceFen := IDRGAwardTask(t, api, actors.OwnerID, taskID, winnerBidID)
 
 	// --- Awarded, non-BIDDING task: unrelated authenticated student is denied.
 	IDRGRequireForbidden(t, api, taskID, actors.StrangerToken, "stranger@PENDING_PAYMENT")
@@ -410,7 +413,7 @@ func TestIDRGClosedTaskViewAuthorizationMatrix(t *testing.T) {
 	}
 	winnerView := IDRGData(t, body)
 	IDRGRequireWinnerOrderView(t, "winner@PENDING_PAYMENT", winnerView, orderID, winnerBidID,
-		actors.WinnerID, domain.TaskPendingPayment, domain.OrderUnpaid, 4500)
+		actors.WinnerID, domain.TaskPendingPayment, domain.OrderUnpaid, priceFen)
 	if value, ok := winnerView["addressDetail"]; ok && value != nil && value != "" {
 		t.Fatalf("winner saw door number before payment: %+v", winnerView)
 	}
@@ -452,14 +455,14 @@ func TestIDRGClosedTaskViewAuthorizationMatrix(t *testing.T) {
 	}
 
 	// --- Paid (BOOKED): winner gets payment and address details, others stay out.
-	IDRGPayOrder(t, api, orderID, actors.OwnerID, 4500)
+	IDRGPayOrder(t, api, orderID, actors.OwnerID, priceFen)
 	status, body = IDRGTaskBody(t, api, taskID, "student", actors.WinnerToken)
 	if status != http.StatusOK {
 		t.Fatalf("winner@BOOKED: status = %d, want 200, body=%+v", status, body)
 	}
 	paidView := IDRGData(t, body)
 	IDRGRequireWinnerOrderView(t, "winner@BOOKED", paidView, orderID, winnerBidID,
-		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, 4500)
+		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, priceFen)
 	paidOrder := IDRGFieldMap(t, "winner@BOOKED.order", paidView["order"])
 	if got := IDRGFieldString(t, "winner@BOOKED.order.paymentStatus", paidOrder["paymentStatus"]); got != domain.PaymentPaid {
 		t.Fatalf("order.paymentStatus = %s, want %s", got, domain.PaymentPaid)
@@ -483,7 +486,7 @@ func TestIDRGClosedTaskViewAuthorizationMatrix(t *testing.T) {
 	}
 	completedView := IDRGData(t, body)
 	IDRGRequireWinnerOrderView(t, "winner@COMPLETED", completedView, orderID, winnerBidID,
-		actors.WinnerID, domain.TaskCompleted, domain.OrderCompleted, 4500)
+		actors.WinnerID, domain.TaskCompleted, domain.OrderCompleted, priceFen)
 	photos := IDRGFieldList(t, "winner@COMPLETED.photos", completedView["photos"])
 	if len(photos) != 2 || IDRGFieldString(t, "winner photo", photos[0]) == "" {
 		t.Fatalf("winner@COMPLETED photos = %+v, want 2 signed evidence URLs", photos)
@@ -549,8 +552,8 @@ func TestIDRGStudentTasksParticipantMinimization(t *testing.T) {
 	taskID := IDRGPublishTask(t, api, actors.OwnerID, "09:00-10:00")
 	winnerBidID := IDRGSubmitBid(t, api, taskID, actors.WinnerID, 4500)
 	loserBidID := IDRGSubmitBid(t, api, taskID, actors.LoserID, 4300)
-	orderID := IDRGAwardTask(t, api, actors.OwnerID, taskID, winnerBidID)
-	IDRGPayOrder(t, api, orderID, actors.OwnerID, 4500)
+	orderID, priceFen := IDRGAwardTask(t, api, actors.OwnerID, taskID, winnerBidID)
+	IDRGPayOrder(t, api, orderID, actors.OwnerID, priceFen)
 
 	// Losing bidder list: own INVALIDATED myBid only, no winner/order/photos.
 	status, body := IDRGDo(t, api, http.MethodGet, "/v1/student/tasks", actors.LoserToken, nil)
@@ -585,7 +588,7 @@ func TestIDRGStudentTasksParticipantMinimization(t *testing.T) {
 	}
 	winnerTask := IDRGTaskInList(t, winnerItems, taskID)
 	IDRGRequireWinnerOrderView(t, "winner student/tasks", winnerTask, orderID, winnerBidID,
-		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, 4500)
+		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, priceFen)
 	if got := IDRGFieldString(t, "winner student/tasks.addressDetail", winnerTask["addressDetail"]); got != idrgAddress {
 		t.Fatalf("winner student/tasks addressDetail = %q, want %q", got, idrgAddress)
 	}
@@ -605,7 +608,7 @@ func TestIDRGStudentTasksParticipantMinimization(t *testing.T) {
 		t.Fatalf("winner task detail: status = %d, want 200, body=%+v", status, body)
 	}
 	IDRGRequireWinnerOrderView(t, "winner detail", IDRGData(t, body), orderID, winnerBidID,
-		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, 4500)
+		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, priceFen)
 }
 
 func TestIDRGRefundedTaskParticipantVisibility(t *testing.T) {
@@ -614,8 +617,8 @@ func TestIDRGRefundedTaskParticipantVisibility(t *testing.T) {
 	taskID := IDRGPublishTask(t, api, actors.OwnerID, "09:00-10:00")
 	winnerBidID := IDRGSubmitBid(t, api, taskID, actors.WinnerID, 4500)
 	IDRGSubmitBid(t, api, taskID, actors.LoserID, 4300)
-	orderID := IDRGAwardTask(t, api, actors.OwnerID, taskID, winnerBidID)
-	IDRGPayOrder(t, api, orderID, actors.OwnerID, 4500)
+	orderID, priceFen := IDRGAwardTask(t, api, actors.OwnerID, taskID, winnerBidID)
+	IDRGPayOrder(t, api, orderID, actors.OwnerID, priceFen)
 	IDRGRefundOrder(t, api, actors.OwnerToken, orderID)
 
 	// Owner order view confirms the refunded terminal state used below.
@@ -648,7 +651,7 @@ func TestIDRGRefundedTaskParticipantVisibility(t *testing.T) {
 	}
 	refundedWinnerView := IDRGData(t, body)
 	IDRGRequireWinnerOrderView(t, "winner@refunded", refundedWinnerView, orderID, winnerBidID,
-		actors.WinnerID, domain.TaskCancelled, domain.OrderRefunded, 4500)
+		actors.WinnerID, domain.TaskCancelled, domain.OrderRefunded, priceFen)
 	winnerRefund := IDRGFieldMap(t, "refunded winner.refund", refundedWinnerView["refund"])
 	if got := IDRGFieldString(t, "refunded winner.refund.status", winnerRefund["status"]); got != domain.RefundSucceeded {
 		t.Fatalf("winner refund status = %s, want %s", got, domain.RefundSucceeded)
@@ -743,8 +746,8 @@ func TestIDRGHallBiddingAndOrderAuthorizationUnchanged(t *testing.T) {
 	// Order endpoint authz: own order 200, everyone else 403.
 	orderTaskID := IDRGPublishTask(t, api, actors.OwnerID, "18:00-19:00")
 	winnerBidID := IDRGSubmitBid(t, api, orderTaskID, actors.WinnerID, 4500)
-	orderID := IDRGAwardTask(t, api, actors.OwnerID, orderTaskID, winnerBidID)
-	IDRGPayOrder(t, api, orderID, actors.OwnerID, 4500)
+	orderID, priceFen := IDRGAwardTask(t, api, actors.OwnerID, orderTaskID, winnerBidID)
+	IDRGPayOrder(t, api, orderID, actors.OwnerID, priceFen)
 
 	status, body = IDRGDo(t, api, http.MethodGet, "/v1/orders/"+orderID+"?role=student", actors.WinnerToken, nil)
 	if status != http.StatusOK {
@@ -752,7 +755,7 @@ func TestIDRGHallBiddingAndOrderAuthorizationUnchanged(t *testing.T) {
 	}
 	ownOrderView := IDRGData(t, body)
 	IDRGRequireWinnerOrderView(t, "winner own order", ownOrderView, orderID, winnerBidID,
-		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, 4500)
+		actors.WinnerID, domain.TaskBooked, domain.OrderPaid, priceFen)
 	if got := IDRGFieldString(t, "winner own order.addressDetail", ownOrderView["addressDetail"]); got != idrgAddress {
 		t.Fatalf("winner own order addressDetail = %q, want %q", got, idrgAddress)
 	}

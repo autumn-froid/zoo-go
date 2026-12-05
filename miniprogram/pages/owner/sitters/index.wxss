@@ -1,0 +1,304 @@
+.match-page {
+    padding-top: 14rpx;
+    padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
+}
+
+.need-addr-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 32rpx;
+    padding: 56rpx 36rpx;
+    text-align: center;
+}
+
+.need-addr-icon {
+    width: 84rpx;
+    height: 84rpx;
+    margin-bottom: 20rpx;
+}
+
+.need-addr-title {
+    font-size: 32rpx;
+    color: #2e2622;
+}
+
+.need-addr-desc {
+    margin-top: 12rpx;
+    line-height: 1.6;
+}
+
+.need-addr-btn {
+    min-width: 340rpx;
+    margin-top: 32rpx;
+}
+
+.match-banner {
+    padding: 24rpx 28rpx;
+    border-radius: 30rpx;
+    background: linear-gradient(145deg, #fbf3e4 0%, #fffdf9 85%);
+    box-shadow: 0 8rpx 24rpx rgba(92, 68, 50, 0.06);
+}
+
+.match-banner-top {
+    gap: 12rpx;
+}
+
+.match-origin {
+    gap: 8rpx;
+}
+
+.banner-pin {
+    width: 28rpx;
+    height: 28rpx;
+    flex-shrink: 0;
+}
+
+.tier-pill {
+    padding: 6rpx 16rpx;
+    border-radius: 999rpx;
+    font-size: 22rpx;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.tier-pill-sage {
+    background: #edf5f0;
+    color: #386a52;
+}
+
+.tier-pill-warm {
+    background: #fdf0e8;
+    color: #b95a30;
+}
+
+.match-summary {
+    margin-top: 10rpx;
+}
+
+.category-chips {
+    margin-top: 22rpx;
+}
+
+.sitter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 24rpx;
+    margin-top: 24rpx;
+}
+
+.nurse-card {
+    padding: 28rpx;
+    transition: box-shadow 0.16s ease, transform 0.14s ease;
+}
+
+.nurse-card-recommended {
+    background: linear-gradient(180deg, #fffdf9 0%, #fdf8f1 100%);
+}
+
+.nurse-card-selected {
+    box-shadow: inset 0 0 0 3rpx #df7a4b, 0 12rpx 32rpx rgba(223, 122, 75, 0.14);
+}
+
+.recommend-strip {
+    margin-bottom: 20rpx;
+    padding: 18rpx 22rpx;
+    border-radius: 22rpx;
+    background: #fbf2de;
+}
+
+.recommend-head {
+    gap: 8rpx;
+    margin-bottom: 6rpx;
+}
+
+.recommend-icon {
+    width: 28rpx;
+    height: 28rpx;
+}
+
+.recommend-tag {
+    color: #a86b22;
+    font-size: 23rpx;
+    font-weight: 700;
+}
+
+.recommend-reason {
+    color: #6f5220;
+    line-height: 1.5;
+}
+
+.nurse-head {
+    display: flex;
+    align-items: center;
+    gap: 18rpx;
+}
+
+.nurse-avatar {
+    width: 104rpx;
+    height: 104rpx;
+    flex-shrink: 0;
+}
+
+.nurse-name-row {
+    gap: 10rpx;
+}
+
+.nurse-name {
+    color: #2e2622;
+    font-size: 32rpx;
+    font-weight: 700;
+}
+
+.tier-chip {
+    padding: 4rpx 12rpx;
+    border-radius: 999rpx;
+    background: #f3ece2;
+    color: #6f635b;
+    font-size: 22rpx;
+    font-weight: 600;
+}
+
+.nurse-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8rpx;
+    margin-top: 10rpx;
+}
+
+.pick-radio {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48rpx;
+    height: 48rpx;
+    border-radius: 50%;
+    background: #f3ece2;
+    color: #fffdf9;
+    font-size: 26rpx;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.pick-radio-on {
+    background: #df7a4b;
+}
+
+.metric-row {
+    display: flex;
+    align-items: center;
+    margin-top: 22rpx;
+    padding: 18rpx 12rpx;
+    border-radius: 24rpx;
+    background: #faf6f0;
+}
+
+.metric-cell {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4rpx;
+}
+
+.metric-val {
+    color: #2e2622;
+    font-size: 29rpx;
+    font-weight: 700;
+}
+
+.metric-val-gold {
+    color: #c77c1a;
+}
+
+.metric-divider {
+    width: 1rpx;
+    height: 40rpx;
+    background: rgba(111, 99, 91, 0.14);
+}
+
+.nurse-intro {
+    margin-top: 18rpx;
+    color: #2e2622;
+}
+
+.review-box {
+    margin-top: 18rpx;
+    padding: 18rpx 20rpx;
+    border-radius: 22rpx;
+    background: #faf6f0;
+}
+
+.review-label {
+    margin-bottom: 10rpx;
+    font-weight: 600;
+}
+
+.review-item {
+    padding: 10rpx 0;
+    border-top: 1rpx solid rgba(111, 99, 91, 0.08);
+}
+
+.review-item:first-of-type {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.review-meta {
+    margin-bottom: 4rpx;
+}
+
+.review-stars {
+    color: #c77c1a;
+    font-weight: 600;
+}
+
+.review-text {
+    line-height: 1.5;
+}
+
+.empty-match {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 28rpx;
+    padding: 64rpx 32rpx;
+    text-align: center;
+}
+
+.empty-paw {
+    width: 78rpx;
+    height: 78rpx;
+    margin-bottom: 18rpx;
+}
+
+.empty-desc {
+    margin-top: 10rpx;
+}
+
+.empty-btn {
+    min-width: 300rpx;
+    margin-top: 28rpx;
+}
+
+.bottom-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 18rpx;
+    padding: 18rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+    border-radius: 36rpx 36rpx 0 0;
+    background: rgba(255, 253, 249, 0.96);
+    backdrop-filter: blur(24rpx);
+    -webkit-backdrop-filter: blur(24rpx);
+    box-shadow: 0 -10rpx 30rpx rgba(92, 68, 50, 0.08);
+}
+
+.confirm-btn {
+    min-width: 248rpx;
+    flex-shrink: 0;
+}

@@ -13,8 +13,9 @@ import (
 )
 
 const taskColumns = `
-	id, owner_id, pet_id, pet_snapshot, mode, status, budget_fen, price_fen,
-	service_date, service_date_text, time_window, start_at, services_json,
+	id, owner_id, pet_id, pet_ids_json, pet_snapshot, pets_snapshot, service_category, mode, status, budget_fen, price_fen,
+	service_date, service_date_text, visit_days, time_window, start_at, services_json,
+	walk_duration_min, dog_weight_kg, target_sitter_id,
 	community, location_name, latitude, longitude, address_masked, address_detail, note, checklist_json,
 	bid_deadline_at, pay_deadline_at, winner_bid_id, order_id, photos_json,
 	rated, version, created_at
@@ -26,15 +27,16 @@ type taskScanner interface {
 
 func (s *Store) scanTask(scanner taskScanner) (domain.Task, error) {
 	var task domain.Task
-	var petJSON, servicesJSON, checklistJSON, photosJSON string
+	var petIDsJSON, petJSON, petsJSON, servicesJSON, checklistJSON, photosJSON string
 	var locationName, addressDetail string
 	var payDeadline sql.NullString
 	var startAt, bidDeadline, createdAt string
 	var rated int
 	err := scanner.Scan(
-		&task.ID, &task.OwnerID, &task.PetID, &petJSON, &task.Mode, &task.Status,
-		&task.BudgetFen, &task.PriceFen, &task.ServiceDate, &task.ServiceDateText,
-		&task.TimeWindow, &startAt, &servicesJSON, &task.Community, &locationName,
+		&task.ID, &task.OwnerID, &task.PetID, &petIDsJSON, &petJSON, &petsJSON, &task.ServiceCategory, &task.Mode, &task.Status,
+		&task.BudgetFen, &task.PriceFen, &task.ServiceDate, &task.ServiceDateText, &task.VisitDays,
+		&task.TimeWindow, &startAt, &servicesJSON, &task.WalkDurationMin, &task.DogWeightKG, &task.TargetSitterID,
+		&task.Community, &locationName,
 		&task.Latitude, &task.Longitude, &task.AddressMasked,
 		&addressDetail, &task.Note, &checklistJSON, &bidDeadline, &payDeadline,
 		&task.WinnerBidID, &task.OrderID, &photosJSON, &rated, &task.Version, &createdAt,
@@ -44,6 +46,20 @@ func (s *Store) scanTask(scanner taskScanner) (domain.Task, error) {
 	}
 	if err := json.Unmarshal([]byte(petJSON), &task.Pet); err != nil {
 		return domain.Task{}, fmt.Errorf("decode pet snapshot: %w", err)
+	}
+	task.PetIDs = decodeStrings(petIDsJSON)
+	if len(task.PetIDs) == 0 && task.PetID != "" {
+		task.PetIDs = []string{task.PetID}
+	}
+	if petsJSON != "" && petsJSON != "[]" {
+		_ = json.Unmarshal([]byte(petsJSON), &task.Pets)
+	}
+	if len(task.Pets) == 0 {
+		task.Pets = []domain.PetSnapshot{task.Pet}
+	}
+	task.ServiceCategory = normalizeServiceCategory(task.ServiceCategory)
+	if task.VisitDays < 1 {
+		task.VisitDays = 1
 	}
 	task.Services = decodeStrings(servicesJSON)
 	task.Checklist = decodeStrings(checklistJSON)
@@ -125,20 +141,44 @@ func (s *Store) OwnerHome(ownerID string) (domain.OwnerHome, error) {
 	if err != nil {
 		return domain.OwnerHome{}, err
 	}
+	dailyTip, dailyTips := buildDailyPetTips(address, pets, now)
+	if cached, cacheErr := s.cachedDailyPetTips(ownerID, now.Format("2006-01-02")); cacheErr == nil && len(cached) > 0 && len(dailyTips) > 0 {
+		for idx, item := range dailyTips {
+			if aiTip, ok := cached[item.PetID]; ok {
+				dailyTips[idx] = aiTip
+			}
+		}
+		first := dailyTips[0]
+		dailyTip = &first
+	}
+	activeTrack := s.activeServiceTrack(taskViews, address)
+	area := domain.Area{Name: "", District: "", Enabled: true}
+	if address != nil {
+		if address.LocationName != "" {
+			area.Name = address.LocationName
+		} else {
+			area.Name = address.Community
+		}
+	}
 	return domain.OwnerHome{
-		Profile: profile,
-		Area:    domain.Area{Name: "马连洼街道", District: "海淀区", Enabled: true},
-		Tasks:   taskViews, Pets: pets, Address: address,
+		Profile:     profile,
+		Area:        area,
+		Tasks:       taskViews,
+		Pets:        pets,
+		Address:     address,
+		DailyTip:    dailyTip,
+		DailyTips:   dailyTips,
+		ActiveTrack: activeTrack,
 		Steps: []domain.Step{
-			{Title: "发布任务", Description: "设预算与时间", Icon: "edit"},
-			{Title: "学生报价", Description: "择优选人", Icon: "bid"},
-			{Title: "付款预约", Description: "10分钟内支付", Icon: "pay"},
-			{Title: "凭证验收", Description: "照片+清单", Icon: "camera"},
+			{Title: "选择宠护师", Description: "5km→10km 智能匹配", Icon: "bid"},
+			{Title: "预约下单", Description: "设时段与照护清单", Icon: "edit"},
+			{Title: "资金托管", Description: "微信托管保障", Icon: "pay"},
+			{Title: "凭证验收", Description: "实时定位与照片", Icon: "camera"},
 		},
 		Guarantees: []domain.Guarantee{
-			{Title: "实名+在校双重核验", Description: "仅展示“已核验”，不展示证件信息", Icon: "shield"},
-			{Title: "成交前隐藏门牌", Description: "付款后仅向中选学生短期开放", Icon: "eye"},
-			{Title: "争议冻结结算", Description: "异常上报后人工客服介入", Icon: "snow"},
+			{Title: "18+ 实名与口碑核验", Description: "每位宠护师均通过实名核验，真实评分与评价公开透明", Icon: "shield"},
+			{Title: "成交前隐藏详细门牌", Description: "匹配阶段仅算距离，确认预约后才短期展示门牌", Icon: "eye"},
+			{Title: "资金托管与异常冻结", Description: "服务验收后结算，遇异常可一键冻结并由客服介入", Icon: "snow"},
 		},
 		Community: summary,
 	}, nil
@@ -288,6 +328,18 @@ func (s *Store) AvailableTasks(studentID string) ([]domain.TaskView, error) {
 	}
 	out := make([]domain.TaskView, 0, len(tasks))
 	for _, task := range tasks {
+		if task.OwnerID == studentID {
+			continue
+		}
+		if task.Mode == domain.ModeDirect && task.TargetSitterID != "" && task.TargetSitterID != studentID {
+			continue
+		}
+		if !contains(student.AcceptedCategories, task.ServiceCategory) {
+			continue
+		}
+		if task.ServiceCategory == domain.ServiceCategoryWalking && task.DogWeightKG > student.MaxDogWeightKG {
+			continue
+		}
 		taskPoint := geo.Point{Latitude: task.Latitude, Longitude: task.Longitude}
 		if !geo.Valid(taskPoint) {
 			continue
@@ -366,49 +418,92 @@ func (s *Store) Order(orderID, viewerID, role string) (domain.TaskView, error) {
 }
 
 func (s *Store) StudentEarnings(studentID string) (domain.Earnings, error) {
+	return s.StudentEarningsAt(studentID, time.Now())
+}
+
+func (s *Store) StudentEarningsAt(studentID string, now time.Time) (domain.Earnings, error) {
 	if _, err := s.userByID(studentID); err != nil {
 		return domain.Earnings{}, err
 	}
 	rows, err := s.db.Query(`
 		SELECT o.id, o.task_id, t.pet_snapshot, o.amount_fen, o.fee_fen, o.student_fen,
-		       o.status, t.service_date_text, t.time_window, o.completed_at
-		FROM orders o JOIN tasks t ON t.id = o.task_id
+		       o.status, t.service_date_text, t.time_window, o.completed_at,
+		       COALESCE(sr.status, ''), sr.eligible_at, COALESCE(sr.withdrawal_id, '')
+		FROM orders o
+		JOIN tasks t ON t.id = o.task_id
+		LEFT JOIN settlement_records sr ON sr.order_id = o.id
 		WHERE o.student_id = ?
 		ORDER BY o.created_at DESC
 	`, studentID)
 	if err != nil {
 		return domain.Earnings{}, err
 	}
-	defer rows.Close()
-	result := domain.Earnings{StudentID: studentID, Records: []domain.EarningRecord{}}
+	cooling, _, _, _ := s.effectiveWithdrawalLimits()
+	result := domain.Earnings{
+		StudentID:   studentID,
+		Records:     []domain.EarningRecord{},
+		Withdrawals: []domain.WithdrawalRecord{},
+	}
 	for rows.Next() {
 		var record domain.EarningRecord
-		var petJSON string
-		var completedAt sql.NullString
+		var petJSON, settleStatus, withdrawalID string
+		var completedAt, eligibleAt sql.NullString
 		if err := rows.Scan(&record.OrderID, &record.TaskID, &petJSON, &record.AmountFen,
 			&record.FeeFen, &record.StudentFen, &record.Status, &record.ServiceDate,
-			&record.TimeWindow, &completedAt); err != nil {
+			&record.TimeWindow, &completedAt, &settleStatus, &eligibleAt, &withdrawalID); err != nil {
+			rows.Close()
 			return domain.Earnings{}, err
 		}
 		var pet domain.PetSnapshot
 		if err := json.Unmarshal([]byte(petJSON), &pet); err != nil {
+			rows.Close()
 			return domain.Earnings{}, err
 		}
 		record.PetName = pet.Name
 		record.CompletedAt = nullableTimestamp(completedAt)
 		switch record.Status {
-		case domain.OrderPaid, domain.OrderInService, domain.OrderPendingConfirm:
+		case domain.OrderPaid, domain.OrderInService, domain.OrderPendingConfirm, domain.OrderDisputed:
 			result.PendingFen += record.StudentFen
 		case domain.OrderCompleted:
-			result.AvailableFen += record.StudentFen
 			result.CompletedOrders++
+			switch {
+			case settleStatus == domain.SettlementOnHold:
+				result.PendingFen += record.StudentFen
+			case settleStatus == domain.SettlementProcessing || withdrawalID != "":
+				result.WithdrawingFen += record.StudentFen
+			case settleStatus == domain.SettlementSettled:
+				result.WithdrawnFen += record.StudentFen
+			default:
+				eligTime := nullableTimestamp(eligibleAt)
+				if cooling > 0 && eligTime != nil && now.Before(eligTime.Add(cooling)) {
+					result.CoolingFen += record.StudentFen
+				} else {
+					result.AvailableFen += record.StudentFen
+				}
+			}
+		case domain.OrderSettled:
+			result.CompletedOrders++
+			result.WithdrawnFen += record.StudentFen
 		default:
 			continue
 		}
 		result.TotalFen += record.StudentFen
 		result.Records = append(result.Records, record)
 	}
-	return result, rows.Err()
+	if err := rows.Close(); err != nil {
+		return domain.Earnings{}, err
+	}
+	policy, err := s.withdrawalPolicyForSitter(studentID, now)
+	if err != nil {
+		return domain.Earnings{}, err
+	}
+	withdrawals, err := s.ListSitterWithdrawals(studentID, 20)
+	if err != nil {
+		return domain.Earnings{}, err
+	}
+	result.Policy = policy
+	result.Withdrawals = withdrawals
+	return result, nil
 }
 
 func (s *Store) taskView(task domain.Task, viewerID string, ownerView, detail bool, now time.Time) (domain.TaskView, error) {
@@ -420,10 +515,13 @@ func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string
 	// fields. Non-participants (e.g. a losing bidder or an unrelated student)
 	// must not learn who won, for how much, or see the fulfilment evidence.
 	view := domain.TaskView{
-		ID: task.ID, OwnerID: task.OwnerID, Pet: task.Pet, Mode: task.Mode, Status: task.Status,
+		ID: task.ID, OwnerID: task.OwnerID, Pet: task.Pet, Pets: append([]domain.PetSnapshot(nil), task.Pets...),
+		ServiceCategory: task.ServiceCategory, Mode: task.Mode, Status: task.Status,
 		BudgetFen: task.BudgetFen, ServiceDate: task.ServiceDate,
-		ServiceDateText: task.ServiceDateText, TimeWindow: task.TimeWindow, StartAt: task.StartAt,
-		Services: append([]string(nil), task.Services...), Community: task.Community,
+		ServiceDateText: task.ServiceDateText, VisitDays: task.VisitDays, TimeWindow: task.TimeWindow, StartAt: task.StartAt,
+		Services: append([]string(nil), task.Services...), WalkDurationMin: task.WalkDurationMin,
+		DogWeightKG: task.DogWeightKG, TargetSitterID: task.TargetSitterID, Community: task.Community,
+		LocationName:  task.LocationName,
 		AddressMasked: task.AddressMasked, Note: task.Note, Checklist: append([]string(nil), task.Checklist...),
 		BidDeadlineAt: task.BidDeadlineAt, PayDeadlineAt: task.PayDeadlineAt, Rated: task.Rated,
 		Version: task.Version, CreatedAt: task.CreatedAt,
@@ -450,6 +548,16 @@ func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string
 		view.WinnerBidID = task.WinnerBidID
 		view.OrderID = task.OrderID
 		view.Photos = append([]string(nil), task.Photos...)
+		if detail {
+			visits, err := s.taskVisits(task.ID)
+			if err != nil {
+				return domain.TaskView{}, err
+			}
+			view.Visits = visits
+			if proof, err := s.fulfillmentProofForTask(task, order, now); err == nil && proof != nil {
+				view.Fulfillment = proof
+			}
+		}
 	}
 	if order != nil {
 		if participant {
@@ -459,6 +567,24 @@ func (s *Store) taskViewWithOrder(task domain.Task, viewOrderID, viewerID string
 				return domain.TaskView{}, err
 			}
 			view.Refund = refund
+		}
+		if participant && detail {
+			settlement, err := s.SettlementByOrder(order.ID)
+			if err != nil {
+				return domain.TaskView{}, err
+			}
+			view.Settlement = settlement
+			dispute, err := s.latestDisputeByOrder(order.ID)
+			if err != nil {
+				return domain.TaskView{}, err
+			}
+			view.Dispute = dispute
+			if order.FeeRuleSnapshot != "" {
+				var pricing domain.PricingBreakdown
+				if json.Unmarshal([]byte(order.FeeRuleSnapshot), &pricing) == nil {
+					view.Pricing = &pricing
+				}
+			}
 		}
 		if !ownerView && order.StudentID == viewerID &&
 			order.Status != domain.OrderUnpaid && order.Status != domain.OrderCancelled &&
@@ -559,6 +685,10 @@ func taskStatusForOrder(orderStatus, fallback string) string {
 		return domain.TaskPendingConfirm
 	case domain.OrderCompleted:
 		return domain.TaskCompleted
+	case domain.OrderSettled:
+		return domain.TaskSettled
+	case domain.OrderDisputed:
+		return domain.TaskDisputed
 	case domain.OrderRefunding:
 		return domain.TaskRefunding
 	case domain.OrderCancelled, domain.OrderRefunded:
@@ -566,6 +696,97 @@ func taskStatusForOrder(orderStatus, fallback string) string {
 	default:
 		return fallback
 	}
+}
+
+func (s *Store) taskVisits(taskID string) ([]domain.TaskVisit, error) {
+	rows, err := s.db.Query(`
+		SELECT id, task_id, order_id, day_index, visit_date, time_window, status,
+		       check_in_at, check_in_lat, check_in_lng, completed_at, photos_json, checklist_done_json, notes
+		FROM task_visits WHERE task_id = ? ORDER BY day_index ASC
+	`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	visits := []domain.TaskVisit{}
+	for rows.Next() {
+		var v domain.TaskVisit
+		var checkInAt, completedAt sql.NullString
+		var photosJSON, checklistJSON string
+		if err := rows.Scan(
+			&v.ID, &v.TaskID, &v.OrderID, &v.DayIndex, &v.VisitDate, &v.TimeWindow, &v.Status,
+			&checkInAt, &v.CheckInLat, &v.CheckInLng, &completedAt, &photosJSON, &checklistJSON, &v.Notes,
+		); err != nil {
+			return nil, err
+		}
+		v.CheckInAt = nullableTimestamp(checkInAt)
+		v.CompletedAt = nullableTimestamp(completedAt)
+		v.Photos = decodeStrings(photosJSON)
+		v.ChecklistDone = decodeStrings(checklistJSON)
+		visits = append(visits, v)
+	}
+	return visits, rows.Err()
+}
+
+func (s *Store) fulfillmentProofForTask(task domain.Task, order *domain.Order, now time.Time) (*domain.FulfillmentProof, error) {
+	proof := &domain.FulfillmentProof{
+		MinDurationSeconds: s.minServiceDurationSeconds(task.ServiceCategory, task.WalkDurationMin),
+		ChecklistDone:      []string{},
+		ProcessPhotos:      append([]string(nil), task.Photos...),
+		StrictVerified:     s.strictFulfillment,
+	}
+	if proof.ProcessPhotos == nil {
+		proof.ProcessPhotos = []string{}
+	}
+	var checkInAt, completedAt sql.NullString
+	var arrivePhoto, leavePhoto, photosJSON, checklistJSON string
+	var arriveDistM, leaveDistM, durationSec int
+	err := s.db.QueryRow(`
+		SELECT check_in_at, arrive_photo, arrive_distance_m,
+		       completed_at, leave_photo, leave_distance_m,
+		       duration_seconds, checklist_done_json, photos_json
+		FROM task_visits
+		WHERE task_id = ? AND day_index = 1
+		LIMIT 1
+	`, task.ID).Scan(
+		&checkInAt, &arrivePhoto, &arriveDistM,
+		&completedAt, &leavePhoto, &leaveDistM,
+		&durationSec, &checklistJSON, &photosJSON,
+	)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil {
+		proof.ArrivedAt = nullableTimestamp(checkInAt)
+		proof.ArrivePhoto = arrivePhoto
+		proof.ArriveDistanceM = arriveDistM
+		proof.LeftAt = nullableTimestamp(completedAt)
+		proof.LeavePhoto = leavePhoto
+		proof.LeaveDistanceM = leaveDistM
+		proof.DurationSeconds = durationSec
+		if done := decodeStrings(checklistJSON); len(done) > 0 {
+			proof.ChecklistDone = done
+		}
+		if photos := decodeStrings(photosJSON); len(photos) > 0 {
+			proof.ProcessPhotos = photos
+		}
+	}
+	if proof.ArrivedAt == nil && order != nil && order.CheckInAt != nil {
+		t := *order.CheckInAt
+		proof.ArrivedAt = &t
+	}
+	if proof.LeftAt == nil && order != nil && order.CompletedAt != nil {
+		t := *order.CompletedAt
+		proof.LeftAt = &t
+	}
+	if proof.DurationSeconds <= 0 && proof.ArrivedAt != nil {
+		if proof.LeftAt != nil && proof.LeftAt.After(*proof.ArrivedAt) {
+			proof.DurationSeconds = int(proof.LeftAt.Sub(*proof.ArrivedAt).Seconds())
+		} else if task.Status == domain.TaskInService && now.After(*proof.ArrivedAt) {
+			proof.DurationSeconds = int(now.Sub(*proof.ArrivedAt).Seconds())
+		}
+	}
+	return proof, nil
 }
 
 func (s *Store) orderByTaskID(taskID, orderID string) (*domain.Order, error) {
@@ -577,14 +798,18 @@ func (s *Store) orderByTaskID(taskID, orderID string) (*domain.Order, error) {
 	var paymentStatus, outTradeNo string
 	var paidAt, checkInAt, completedAt, confirmedAt sql.NullString
 	err := s.db.QueryRow(`
-		SELECT o.id, o.task_id, o.bid_id, o.owner_id, o.student_id, o.amount_fen, o.fee_fen, o.student_fen,
-		       o.status, o.payment_key, COALESCE(p.status, ''), COALESCE(p.out_trade_no, ''),
+		SELECT o.id, o.task_id, o.bid_id, o.owner_id, o.student_id, o.service_category,
+		       o.base_amount_fen, o.owner_fee_fen, o.sitter_fee_fen,
+		       o.amount_fen, o.fee_fen, o.student_fen, o.fee_rule_snapshot,
+		       o.status, o.payment_key, o.version, COALESCE(p.status, ''), COALESCE(p.out_trade_no, ''),
 		       o.created_at, o.paid_at, o.check_in_at, o.completed_at, o.confirmed_at, o.rating_stars
 		FROM orders o LEFT JOIN payments p ON p.order_id = o.id
 		WHERE o.task_id = ? AND o.id = ?
 	`, taskID, orderID).Scan(
-		&order.ID, &order.TaskID, &order.BidID, &order.OwnerID, &order.StudentID,
-		&order.AmountFen, &order.FeeFen, &order.StudentFen, &order.Status, &order.PaymentKey,
+		&order.ID, &order.TaskID, &order.BidID, &order.OwnerID, &order.StudentID, &order.ServiceCategory,
+		&order.BaseAmountFen, &order.OwnerFeeFen, &order.SitterFeeFen,
+		&order.AmountFen, &order.FeeFen, &order.StudentFen, &order.FeeRuleSnapshot,
+		&order.Status, &order.PaymentKey, &order.Version,
 		&paymentStatus, &outTradeNo,
 		&createdAt, &paidAt, &checkInAt, &completedAt, &confirmedAt, &order.RatingStars,
 	)

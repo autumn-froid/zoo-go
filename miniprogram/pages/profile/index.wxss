@@ -1,13 +1,15 @@
 .profile-page {
-    padding-top: 24rpx;
-    padding-bottom: 50rpx;
+    padding-top: 20rpx;
 }
 
-.avatar-card {
+.avatar-hero {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 38rpx 28rpx;
+    padding: 40rpx 30rpx 36rpx;
+    border-radius: 36rpx;
+    background: linear-gradient(155deg, #fbf3e4 0%, #fffdf9 80%);
+    box-shadow: 0 12rpx 32rpx rgba(92, 68, 50, 0.07);
 }
 
 .avatar-button {
@@ -22,74 +24,69 @@
 .avatar-image {
     width: 176rpx;
     height: 176rpx;
-    border: 6rpx solid #ffffff;
+    border: 8rpx solid #fffdf9;
     border-radius: 50%;
-    background: #f3f4f6;
-    box-shadow: 0 12rpx 30rpx rgba(31, 41, 55, 0.14);
+    background: #f3ece2;
+    box-shadow: 0 12rpx 28rpx rgba(92, 68, 50, 0.12);
 }
 
 .avatar-placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #ffffff;
-    background: linear-gradient(135deg, #fb923c, #ea580c);
+    color: #fffdf9;
+    background: #df7a4b;
     font-size: 58rpx;
-    font-weight: 900;
+    font-weight: 700;
 }
 
 .camera-badge {
     position: absolute;
-    right: 2rpx;
-    bottom: 6rpx;
+    right: 0;
+    bottom: 4rpx;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 50rpx;
-    height: 50rpx;
-    border: 4rpx solid #ffffff;
+    width: 56rpx;
+    height: 56rpx;
+    border: 4rpx solid #fffdf9;
     border-radius: 50%;
-    color: #ffffff;
-    background: #0f766e;
-    font-size: 30rpx;
+    background: #edf5f0;
+    box-shadow: 0 6rpx 14rpx rgba(92, 68, 50, 0.14);
+}
+
+.camera-badge-svg {
+    width: 30rpx;
+    height: 30rpx;
 }
 
 .avatar-title {
-    margin-top: 23rpx;
-    font-size: 29rpx;
-    font-weight: 800;
-}
-
-.avatar-desc {
-    margin-top: 7rpx;
-}
-
-.form-card {
-    margin-top: 22rpx;
-}
-
-.form-label {
-    margin-bottom: 12rpx;
-    font-size: 26rpx;
+    margin-top: 24rpx;
+    color: #2e2622;
+    font-size: 32rpx;
     font-weight: 700;
 }
 
-.name-input {
-    height: 88rpx;
-    padding: 0 22rpx;
-    border: 1rpx solid #e5e7eb;
-    border-radius: 18rpx;
-    background: #fafafa;
+.avatar-desc {
+    margin-top: 8rpx;
+    text-align: center;
+}
+
+.form-card {
+    margin-top: 26rpx;
+}
+
+.field-prompt {
+    color: #2e2622;
     font-size: 28rpx;
+    font-weight: 700;
+    margin-bottom: 16rpx;
 }
 
 .field-hint {
-    margin-top: 14rpx;
-    color: #6b7280;
-    font-size: 21rpx;
-    line-height: 1.55;
+    margin-top: 16rpx;
 }
 
 .save-button {
-    margin-top: 30rpx;
+    margin-top: 34rpx;
 }

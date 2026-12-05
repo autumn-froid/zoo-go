@@ -1,94 +1,64 @@
 <nav-bar title="我的" right-text="主人端" bind:right="switchOwner" />
 
 <view class="page verify-page">
-    <view wx:if="{{loading}}" class="loading-wrap">正在加载认证信息…</view>
+    <view wx:if="{{loading}}" class="loading-wrap">正在加载宠护师资料…</view>
 
     <block wx:elif="{{student}}">
-        <view class="card verify-card">
+        <!-- 宠护师个人暖心名片 -->
+        <view class="profile-hero" hover-class="tap-press" bindtap="goProfile">
             <image wx:if="{{student.avatar}}" class="verify-avatar" src="{{student.avatar}}" mode="aspectFill" />
             <view wx:else class="verify-avatar avatar-fallback">{{initial}}</view>
             <view class="grow">
                 <view class="row name-row">
                     <text class="verify-name">{{student.name}}</text>
-                    <text wx:if="{{student.verified}}" class="verified">已核验</text>
-                    <text wx:elif="{{isPending}}" class="pending">审核中</text>
-                    <text wx:elif="{{isRejected}}" class="rejected">未通过</text>
-                    <text wx:elif="{{isExpired}}" class="expired">已过期</text>
-                    <text wx:else class="unverified">未核验</text>
+                    <text wx:if="{{student.verified}}" class="verified">高校徽章</text>
+                    <text wx:elif="{{isPending}}" class="status-pill status-accent">审核中</text>
                 </view>
-                <view class="tiny muted school">{{student.school || '尚未填写学校'}} · {{student.verification}}</view>
-                <view class="edit-profile" bindtap="goProfile">编辑昵称与头像 ›</view>
+                <view class="tiny muted school">{{student.school || '邻里宠护师'}} · 点击编辑头像和昵称 ›</view>
                 <view class="verify-stats">
-                    <text class="verify-stat"><b>{{student.rating}}</b> 评分</text>
-                    <text class="verify-stat"><b>{{student.doneCount}}</b> 完成</text>
-                    <text class="verify-stat"><b>¥{{availableText}}</b> 已结算</text>
+                    <view class="stat-chip"><text class="stat-num tabular">{{student.doneCount}}</text><text class="tiny muted">完单</text></view>
+                    <view class="stat-chip"><text class="stat-num stat-num-sage tabular">¥{{availableText}}</text><text class="tiny muted">可结算</text></view>
                 </view>
             </view>
         </view>
 
-        <view wx:if="{{student.verified}}" class="verified-banner">
-            <view class="verified-badge">✓</view>
-            <view class="grow">
-                <view class="verified-title">姓名与在校学籍已核验</view>
-                <view class="verified-desc">认证有效期至 {{expiresText || '长期有效'}}。认证信息仅用于平台审核。</view>
+        <!-- 认证与信任徽章双格卡（把 6 字段长表单收进抽屉，主屏清爽有呼吸感） -->
+        <view class="card trust-card">
+            <view class="between trust-head">
+                <text class="small bold">我的认证与信任徽章</text>
+                <text class="tiny muted">徽章越多越受主人青睐</text>
             </view>
-        </view>
 
-        <view wx:elif="{{isPending}}" class="card verify-form">
-            <view class="form-title">学籍资料审核中</view>
-            <view class="form-desc">运营人员会登录学信网核验报告。审核期间仍可浏览任务，但不能提交报价。</view>
-            <view class="pending-note">通常会在 1 个工作日内完成；请勿重复提交。</view>
-        </view>
-
-        <view wx:else class="card verify-form">
-            <view class="form-title">完成在校学籍认证</view>
-            <view class="form-desc">提交学信网《教育部学籍在线验证报告》中的在线验证码。审核通过前可浏览任务，但不能报价。</view>
-            <view wx:if="{{isRejected && reviewNote}}" class="rejected-note">上次申请未通过：{{reviewNote}}</view>
-            <view wx:if="{{isExpired}}" class="pending-note">学籍认证已过期，请重新提交最新验证码。</view>
-
-            <view class="help-card" bindtap="showVerificationHelp">
-                <view class="help-icon">?</view>
+            <view class="drawer-trigger trust-row" bindtap="goIdentity">
+                <view class="drawer-trigger-icon">
+                    <image class="drawer-trigger-svg" src="/assets/icons/shield.svg" mode="aspectFit" />
+                </view>
                 <view class="grow">
-                    <view class="help-title">如何获取学信网验证码</view>
-                    <view class="help-desc">打开学信网 → 学籍在线验证报告 → 查看在线验证码</view>
+                    <view class="small bold">18+ 实名核验</view>
+                    <view class="tiny muted">{{identityStatusText}}</view>
                 </view>
-                <text class="help-arrow">›</text>
+                <text class="drawer-trigger-arrow {{identityVerified ? 'arrow-sage' : ''}}">{{identityVerified ? '已通过 ›' : '去认证 ›'}}</text>
             </view>
 
-            <view class="form-label">真实姓名</view>
-            <input class="verify-input" maxlength="40" value="{{realNameInput}}" data-field="realNameInput" bindinput="onFieldInput" placeholder="须与学籍报告一致" />
-            <view class="form-label">学校名称</view>
-            <input class="verify-input" maxlength="80" value="{{schoolInput}}" data-field="schoolInput" bindinput="onFieldInput" placeholder="例如：中国农业大学" />
-            <view class="form-row">
-                <view class="form-column">
-                    <view class="form-label">学号</view>
-                    <input class="verify-input" maxlength="40" value="{{studentNoInput}}" data-field="studentNoInput" bindinput="onFieldInput" placeholder="教务系统学号" />
+            <view class="drawer-trigger trust-row" bindtap="openChsiSheet">
+                <view class="drawer-trigger-icon">
+                    <image class="drawer-trigger-svg" src="/assets/icons/heart.svg" mode="aspectFit" />
                 </view>
-                <view class="form-column narrow">
-                    <view class="form-label">入学年份</view>
-                    <input class="verify-input" type="number" maxlength="4" value="{{enrollmentYearInput}}" data-field="enrollmentYearInput" bindinput="onFieldInput" placeholder="2024" />
+                <view class="grow">
+                    <view class="small bold">高校学籍徽章（选填加分）</view>
+                    <view class="tiny muted">
+                        {{student.verified ? ('已点亮 · 有效期至 ' + (expiresText || '长期')) : isPending ? '审核中，通常 1 个工作日内完成' : isRejected ? '上次未通过，点此重新提交' : '点亮后主页优先展示，提升中选率'}}
+                    </view>
                 </view>
+                <text class="drawer-trigger-arrow {{student.verified ? 'arrow-sage' : ''}}">{{student.verified ? '已点亮 ›' : isPending ? '查看 ›' : '去点亮 ›'}}</text>
             </view>
-            <view class="form-label">专业（选填）</view>
-            <input class="verify-input" maxlength="80" value="{{majorInput}}" data-field="majorInput" bindinput="onFieldInput" placeholder="例如：动物医学" />
-            <view class="form-label">学信网在线验证码</view>
-            <input class="verify-input code-input" maxlength="32" value="{{chsiCodeInput}}" data-field="chsiCodeInput" bindinput="onFieldInput" placeholder="填写报告中的在线验证码" />
-
-            <checkbox-group bindchange="onAgreementChange">
-                <label class="agreement-row">
-                    <checkbox value="agreed" checked="{{agreed}}" color="#0f766e" />
-                    <text>我确认资料真实有效，并同意平台为学籍审核目的进行核验与留档。</text>
-                </label>
-            </checkbox-group>
-
-            <button class="btn-primary verify-submit" loading="{{submitting}}" disabled="{{submitting || !canSubmit}}" bindtap="submitVerification">提交审核</button>
-            <view class="privacy-tip">平台不会要求提供学信网密码，也不会将学籍资料展示给宠物主人。</view>
         </view>
 
+        <!-- 服务偏好列表 -->
         <view class="section">
             <view class="card menu-card">
-                <view wx:for="{{menu}}" wx:key="label" class="menu-item" data-label="{{item.label}}" bindtap="onMenu">
-                    <view class="menu-icon">{{item.icon}}</view>
+                <view wx:for="{{menu}}" wx:key="label" class="menu-item" hover-class="tap-press" data-label="{{item.label}}" bindtap="onMenu">
+                    <view class="menu-dot"></view>
                     <view class="grow">
                         <view class="menu-label">{{item.label}}</view>
                         <view class="tiny muted menu-desc">{{item.desc}}</view>
@@ -98,17 +68,86 @@
             </view>
         </view>
 
-        <view class="switch-owner-card" bindtap="switchOwner">
-            <view class="switch-owner-icon">⇄</view>
-            <view class="grow">
-                <view class="bold">切换回宠物主人端</view>
-                <view class="tiny switch-owner-desc">发布任务、查看报价与验收订单</view>
+        <!-- 切回主人端 -->
+        <view class="switch-owner-card" hover-class="tap-press" bindtap="switchOwner">
+            <view class="switch-owner-icon">
+                <image class="switch-svg" src="/assets/icons/paw.svg" mode="aspectFit" />
             </view>
-            <text>›</text>
+            <view class="grow">
+                <view class="small bold">切换回宠物主人端</view>
+                <view class="tiny muted switch-owner-desc">给自家毛孩子约照护、看邻里动态</view>
+            </view>
+            <text class="switch-arrow">›</text>
         </view>
 
-        <view class="policy-note">仅限非医疗类室内照护 · 实名与 18 岁校验仍须由持牌服务商完成</view>
+        <view class="policy-note">邻宠到家 · 仅限非医疗类室内照护 · 隐私全程加密保护</view>
     </block>
+</view>
+
+<!-- 高校学籍徽章认证抽屉 -->
+<view wx:if="{{showChsiSheet}}" class="sheet-mask" bindtap="closeChsiSheet">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">高校学籍徽章</text>
+            <view class="sheet-close" bindtap="closeChsiSheet">×</view>
+        </view>
+
+        <view wx:if="{{student.verified}}" class="sheet-status-box sheet-status-done">
+            <view class="small bold">已点亮「高校学籍徽章」</view>
+            <view class="tiny muted sheet-status-desc">认证有效期至 {{expiresText || '长期有效'}}，你的学籍信息仅用于平台核验，不会向他人公开。</view>
+        </view>
+
+        <view wx:elif="{{isPending}}" class="sheet-status-box sheet-status-pending">
+            <view class="small bold">资料审核中</view>
+            <view class="tiny muted sheet-status-desc">通常会在 1 个工作日内核验完成，期间仍可正常使用 18+ 实名资格接单。</view>
+        </view>
+
+        <block wx:else>
+            <view class="tiny muted sheet-intro">提交学信网《教育部学籍在线验证报告》中的在线验证码，即可点亮专属高校徽章。</view>
+            <view wx:if="{{isRejected && reviewNote}}" class="rejected-note">上次未通过原因：{{reviewNote}}</view>
+            <view wx:if="{{isExpired}}" class="pending-note">学籍认证已过期，请重新提交最新验证码。</view>
+
+            <view class="help-card" bindtap="showVerificationHelp">
+                <image class="help-svg" src="/assets/icons/shield.svg" mode="aspectFit" />
+                <view class="grow">
+                    <view class="small bold help-title">怎么找学信网验证码？</view>
+                    <view class="tiny help-desc">打开学信网 → 学籍在线验证报告 → 复制在线验证码</view>
+                </view>
+                <text class="help-arrow">›</text>
+            </view>
+
+            <view class="field-prompt">你的真实姓名</view>
+            <input class="soft-field" maxlength="40" value="{{realNameInput}}" data-field="realNameInput" bindinput="onFieldInput" placeholder="须与学籍报告一致" />
+
+            <view class="field-prompt">就读高校</view>
+            <input class="soft-field" maxlength="80" value="{{schoolInput}}" data-field="schoolInput" bindinput="onFieldInput" placeholder="比如：中国农业大学" />
+
+            <view class="form-row">
+                <view class="form-column">
+                    <view class="field-prompt">学号</view>
+                    <input class="soft-field" maxlength="40" value="{{studentNoInput}}" data-field="studentNoInput" bindinput="onFieldInput" placeholder="教务系统学号" />
+                </view>
+                <view class="form-column narrow">
+                    <view class="field-prompt">入学年份</view>
+                    <input class="soft-field" type="number" maxlength="4" value="{{enrollmentYearInput}}" data-field="enrollmentYearInput" bindinput="onFieldInput" placeholder="2024" />
+                </view>
+            </view>
+
+            <view class="field-prompt">专业（选填）</view>
+            <input class="soft-field" maxlength="80" value="{{majorInput}}" data-field="majorInput" bindinput="onFieldInput" placeholder="比如：动物医学" />
+
+            <view class="field-prompt">学信网在线验证码</view>
+            <input class="soft-field code-input" maxlength="32" value="{{chsiCodeInput}}" data-field="chsiCodeInput" bindinput="onFieldInput" placeholder="填写报告中的在线验证码" />
+
+            <view class="agree-row" bindtap="toggleAgreed">
+                <view class="agree-dot {{agreed ? 'agree-dot-on' : ''}}">{{agreed ? '✓' : ''}}</view>
+                <text class="tiny muted">我确认资料真实有效，同意平台仅用于学籍核验，不向主人展示原始信息。</text>
+            </view>
+
+            <button class="btn-sage verify-submit" loading="{{submitting}}" disabled="{{submitting || !canSubmit}}" bindtap="submitVerification">提交审核</button>
+        </block>
+    </view>
 </view>
 
 <tab-bar role="student" active="verify" />

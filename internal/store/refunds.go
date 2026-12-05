@@ -241,6 +241,13 @@ func (s *Store) ApplyRefundResult(refundID, wechatRefundID, status string, amoun
 		if err := releaseStudentSlotsTx(tx, orderID); err != nil {
 			return domain.Refund{}, err
 		}
+		if _, err := tx.Exec(`
+			UPDATE settlement_records
+			SET status = 'CANCELLED', hold_reason = '订单已退款关闭结算', version = version + 1, updated_at = ?
+			WHERE order_id = ? AND status IN ('NOT_READY', 'ELIGIBLE', 'ON_HOLD', 'FAILED')
+		`, timestamp(now), orderID); err != nil {
+			return domain.Refund{}, err
+		}
 	case "PROCESSING":
 		if _, err := tx.Exec(`
 			UPDATE refunds SET status = 'PROCESSING', wechat_refund_id = ?, updated_at = ? WHERE id = ?

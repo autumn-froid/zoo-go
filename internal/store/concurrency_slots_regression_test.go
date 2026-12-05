@@ -136,7 +136,7 @@ func csgCreatePaidOrder(t *testing.T, st *Store) (studentID, orderID string) {
 	}
 	paid, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-csg-paid-" + awarded.OrderID,
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: now,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: now,
 	}, now)
 	if err != nil {
 		t.Fatalf("ApplyPaymentNotice() error = %v", err)
@@ -182,7 +182,7 @@ func csgBuildSupersededLatePaid(t *testing.T, st *Store, payNewOrder bool) (stud
 	lateAt := expireAt.Add(time.Minute)
 	view, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-csg-late-" + first.OrderID,
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: lateAt,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: lateAt,
 	}, lateAt)
 	if err != nil {
 		t.Fatalf("ApplyPaymentNotice(old) error = %v", err)
@@ -191,12 +191,13 @@ func csgBuildSupersededLatePaid(t *testing.T, st *Store, payNewOrder bool) (stud
 		t.Fatalf("old order late payment state = %+v, late=%v", view, late)
 	}
 	if payNewOrder {
-		if _, err := st.PreparePayment(second.OrderID, owner.ID, expireAt.Add(2*time.Minute)); err != nil {
+		secondAttempt, err := st.PreparePayment(second.OrderID, owner.ID, expireAt.Add(2*time.Minute))
+		if err != nil {
 			t.Fatalf("PreparePayment(new) error = %v", err)
 		}
 		paid, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
-			OutTradeNo: paymentOutTradeNo(second.OrderID), TransactionID: "wx-csg-new-" + second.OrderID,
-			TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: expireAt.Add(2 * time.Minute),
+			OutTradeNo: secondAttempt.OutTradeNo, TransactionID: "wx-csg-new-" + second.OrderID,
+			TradeState: "SUCCESS", AmountFen: secondAttempt.AmountFen, SuccessAt: expireAt.Add(2 * time.Minute),
 		}, expireAt.Add(2*time.Minute))
 		if err != nil || late || paid.Status != domain.TaskBooked {
 			t.Fatalf("new order payment state = %+v, late=%v err=%v", paid, late, err)
@@ -229,7 +230,7 @@ func csgBuildCurrentLatePaidOrder(t *testing.T, st *Store) (studentID, orderID s
 	lateAt := awarded.PayDeadlineAt.Add(time.Minute)
 	view, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-csg-current-" + awarded.OrderID,
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: lateAt,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: lateAt,
 	}, lateAt)
 	if err != nil {
 		t.Fatalf("ApplyPaymentNotice(current late) error = %v", err)
@@ -327,7 +328,7 @@ func TestCSGSubmitBidIgnoresSupersededRefundingOrder(t *testing.T) {
 	lateAt := expireAt.Add(time.Minute)
 	if _, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-csg-false-block-" + first.OrderID,
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: lateAt,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: lateAt,
 	}, lateAt); err != nil || !late {
 		t.Fatalf("late payment for superseded order: late=%v err=%v", late, err)
 	}
@@ -372,7 +373,7 @@ func TestCSGSubmitBidBlocksCurrentRefundingOrder(t *testing.T) {
 	lateAt := awarded.PayDeadlineAt.Add(time.Minute)
 	if _, late, err := st.ApplyPaymentNotice(domain.PaymentNotice{
 		OutTradeNo: attempt.OutTradeNo, TransactionID: "wx-csg-block-" + awarded.OrderID,
-		TradeState: "SUCCESS", AmountFen: 4500, SuccessAt: lateAt,
+		TradeState: "SUCCESS", AmountFen: attempt.AmountFen, SuccessAt: lateAt,
 	}, lateAt); err != nil || !late {
 		t.Fatalf("current late payment: late=%v err=%v", late, err)
 	}

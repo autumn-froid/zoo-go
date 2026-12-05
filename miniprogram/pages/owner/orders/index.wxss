@@ -42,7 +42,7 @@
 
 .order-time {
     margin-top: 8rpx;
-    color: #6b7280;
+    color: #6f635b;
     font-size: 22rpx;
 }
 
@@ -51,13 +51,13 @@
 }
 
 .order-price {
-    font-size: 25rpx;
+    font-size: 28rpx;
 }
 
 .bid-count {
-    color: #0d9488;
-    font-size: 22rpx;
-    font-weight: 600;
+    color: #df7a4b;
+    font-size: 23rpx;
+    font-weight: 700;
 }
 
 .retry {

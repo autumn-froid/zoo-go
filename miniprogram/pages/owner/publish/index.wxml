@@ -1,55 +1,124 @@
-<nav-bar title="发布喂宠任务" back />
+<nav-bar title="{{pageTitle}}" back />
 
 <view class="page page-no-tab publish-page">
-    <view wx:if="{{loading}}" class="loading-wrap">正在加载发单配置…</view>
+    <view wx:if="{{loading}}" class="loading-wrap">正在准备预约小卡片…</view>
 
     <block wx:else>
-        <view class="intro-tip">
-            <text class="intro-icon">✦</text>
-            <text>填写预算与照护清单，附近已核验学生会收到任务并保密报价。</text>
+        <!-- 熟人直约暖奶油条 -->
+        <view wx:if="{{targetSitterName}}" class="direct-pill">
+            <image class="direct-icon" src="/assets/icons/heart.svg" mode="aspectFit" />
+            <view class="grow">
+                <view class="small bold direct-title">熟人指定直约 · {{targetSitterName}}</view>
+                <view class="tiny muted">跳过公开竞价，老客复购自动享降佣</view>
+            </view>
+            <text class="direct-clear" bindtap="clearDirectSitter">取消</text>
         </view>
 
-        <view class="card form-card">
-            <view class="form-label">选择宠物</view>
-            <view wx:if="{{!pets.length}}" class="empty-pet" bindtap="goAddPet">
-                <view class="empty-pet-icon">＋</view>
-                <view class="grow">
-                    <view class="bold">先添加宠物档案</view>
-                    <view class="tiny muted">填写名字、品种和照护提醒后即可发单</view>
-                </view>
-                <text class="empty-pet-arrow">›</text>
+        <!-- 柔暖双品类切换胶囊 -->
+        <view class="category-bar">
+            <view
+                class="category-pill {{serviceCategory === 'FEEDING' ? 'category-pill-warm' : ''}}"
+                data-value="FEEDING"
+                bindtap="selectCategory"
+            >
+                <image class="category-svg" src="/assets/icons/feeding.svg" mode="aspectFit" />
+                <text>上门喂养</text>
             </view>
             <view
-                wx:for="{{pets}}"
-                wx:key="id"
-                class="pet-option {{petId === item.id ? 'pet-option-active' : ''}}"
-                data-value="{{item.id}}"
-                bindtap="selectPet"
+                class="category-pill {{serviceCategory === 'WALKING' ? 'category-pill-sage' : ''}}"
+                data-value="WALKING"
+                bindtap="selectCategory"
             >
-                <image class="pet-option-img" src="{{item.image}}" mode="aspectFill" />
-                <view class="grow">
-                    <view class="bold">{{item.name}}</view>
-                    <view class="tiny muted">{{item.breed}} · {{item.age}}</view>
-                </view>
-                <view class="check-dot {{petId === item.id ? 'check-dot-active' : ''}}">✓</view>
+                <image class="category-svg" src="/assets/icons/walking.svg" mode="aspectFit" />
+                <text>上门遛狗</text>
             </view>
         </view>
 
-        <view class="card form-card">
-            <view class="form-label">服务项目（可多选）</view>
+        <!-- 卡片 1：照顾谁 & 做什么 -->
+        <view class="card flow-card">
+            <view class="between flow-head">
+                <text class="flow-title">这次照顾哪位毛孩子？</text>
+                <text class="tiny muted">可多选，最多 3 只</text>
+            </view>
+
+            <scroll-view wx:if="{{pets.length}}" scroll-x enhanced show-scrollbar="{{false}}" class="pet-scroll">
+                <view class="pet-pick-row">
+                    <view
+                        wx:for="{{pets}}"
+                        wx:key="id"
+                        class="pet-pick {{item.selected ? 'pet-pick-active' : ''}}"
+                        data-value="{{item.id}}"
+                        bindtap="togglePet"
+                    >
+                        <view class="pet-pick-avatar-wrap">
+                            <image class="pet-pick-img" src="{{item.image}}" mode="aspectFill" />
+                            <view wx:if="{{item.selected}}" class="pet-pick-check">✓</view>
+                        </view>
+                        <text class="pet-pick-name">{{item.name}}</text>
+                        <text class="tiny muted pet-pick-breed">{{item.breed || item.species}}</text>
+                    </view>
+                    <view class="pet-pick pet-pick-add" bindtap="goAddPet">
+                        <view class="pet-pick-plus">＋</view>
+                        <text class="pet-pick-name">新成员</text>
+                        <text class="tiny muted">建名片</text>
+                    </view>
+                </view>
+            </scroll-view>
+
+            <view wx:else class="empty-pet" bindtap="goAddPet">
+                <view class="empty-pet-icon">＋</view>
+                <view class="grow">
+                    <view class="small bold">先给毛孩子建一张名片</view>
+                    <view class="tiny muted">写下名字和性格，让宠护师提前认识 TA</view>
+                </view>
+                <text class="empty-pet-arrow">去添加 ›</text>
+            </view>
+
+            <view class="sub-prompt">希望宠护师帮忙做什么？</view>
             <view class="chips">
                 <view
                     wx:for="{{serviceOptions}}"
                     wx:key="value"
-                    class="chip {{item.selected ? 'chip-active' : ''}}"
+                    class="chip {{item.selected ? (serviceCategory === 'WALKING' ? 'chip-sitter-active' : 'chip-active') : ''}}"
                     data-value="{{item.value}}"
                     bindtap="toggleService"
                 >{{item.value}}</view>
             </view>
+
+            <block wx:if="{{serviceCategory === 'WALKING'}}">
+                <view class="walk-well">
+                    <view class="sub-prompt no-top">单次遛狗时长与体重</view>
+                    <view class="chips walk-chips">
+                        <view
+                            wx:for="{{walkDurationOptions}}"
+                            wx:key="value"
+                            class="chip {{walkDurationMinutes === item.value ? 'chip-sitter-active' : ''}}"
+                            data-value="{{item.value}}"
+                            bindtap="selectWalkDuration"
+                        >{{item.label}}</view>
+                    </view>
+                    <view class="between walk-weight-row">
+                        <view>
+                            <view class="small bold">狗狗体重（≤15kg）</view>
+                            <view class="tiny muted">首期面向温顺中小型犬</view>
+                        </view>
+                        <view class="stepper">
+                            <view class="stepper-btn" data-delta="-1" bindtap="changeDogWeight">−</view>
+                            <view class="stepper-value tabular">{{dogWeightKg}}kg</view>
+                            <view class="stepper-btn" data-delta="1" bindtap="changeDogWeight">＋</view>
+                        </view>
+                    </view>
+                </view>
+            </block>
         </view>
 
-        <view class="card form-card">
-            <view class="form-label">服务时间 <text class="label-hint">09:00–21:00</text></view>
+        <!-- 卡片 2：什么时候来 -->
+        <view class="card flow-card">
+            <view class="between flow-head">
+                <text class="flow-title">什么时候来最方便？</text>
+                <text class="tiny muted">09:00–21:00</text>
+            </view>
+
             <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="date-scroll">
                 <view class="date-row">
                     <view
@@ -61,7 +130,21 @@
                     >{{item.label}}</view>
                 </view>
             </scroll-view>
-            <view class="chips time-chips">
+
+            <view class="between days-well">
+                <view>
+                    <view class="small bold">连续照护天数</view>
+                    <view class="tiny muted">锁定同一位邻里宠护师，每日打卡</view>
+                </view>
+                <view class="stepper">
+                    <view class="stepper-btn" data-delta="-1" bindtap="changeVisitDays">−</view>
+                    <view class="stepper-value tabular">{{visitDays}} 天</view>
+                    <view class="stepper-btn" data-delta="1" bindtap="changeVisitDays">＋</view>
+                </view>
+            </view>
+
+            <view class="sub-prompt">偏好的上门时段</view>
+            <view class="chips">
                 <view
                     wx:for="{{timeOptions}}"
                     wx:key="value"
@@ -72,124 +155,227 @@
             </view>
         </view>
 
-        <view class="card form-card">
-            <view class="form-label">定价方式</view>
-            <view class="mode-grid">
-                <view class="mode-card {{mode === 'bid' ? 'mode-active' : ''}}" data-value="bid" bindtap="selectMode">
-                    <view class="bold">反向竞价</view>
-                    <view class="tiny muted mode-desc">学生保密报价，你择优</view>
-                </view>
-                <view class="mode-card {{mode === 'fixed' ? 'mode-active' : ''}}" data-value="fixed" bindtap="selectMode">
-                    <view class="bold">一口价</view>
-                    <view class="tiny muted mode-desc">学生抢候选，你确认</view>
-                </view>
-            </view>
+        <!-- 卡片 3：贴心叮嘱 + 抽屉分组摘要（告别 10 张表格堆叠） -->
+        <view class="card flow-card">
+            <view class="flow-title">贴心叮嘱与上门详情</view>
 
-            <view class="budget-row">
-                <view>
-                    <view class="small muted">{{mode === 'bid' ? '预算上限' : '成交价'}}</view>
-                    <view class="tiny muted">主人支付总价，不额外加价</view>
-                </view>
-                <view class="stepper">
-                    <view class="stepper-btn" data-delta="-5" bindtap="changeBudget">−</view>
-                    <view class="stepper-value"><text class="stepper-yen">¥</text>{{budget}}</view>
-                    <view class="stepper-btn" data-delta="5" bindtap="changeBudget">＋</view>
-                </view>
-            </view>
-
-            <view class="deadline-label">竞价截止</view>
-            <view class="chips">
-                <view
-                    wx:for="{{deadlineOptions}}"
-                    wx:key="minutes"
-                    class="chip {{item.selected ? 'chip-active' : ''}}"
-                    data-value="{{item.minutes}}"
-                    bindtap="selectDeadline"
-                >{{item.label}}</view>
-            </view>
-        </view>
-
-        <view class="card form-card">
-            <view class="form-label">服务小区</view>
-            <view class="chips">
-                <view
-                    wx:for="{{communityOptions}}"
-                    wx:key="value"
-                    class="chip {{item.selected ? 'chip-active' : ''}}"
-                    data-value="{{item.value}}"
-                    bindtap="selectCommunity"
-                >{{item.value}}</view>
-            </view>
-            <view class="form-label address-label">地图定位点</view>
-            <view class="location-picker {{locationName ? 'location-picker-active' : ''}}" bindtap="chooseServiceLocation">
-                <view class="location-pin">⌖</view>
-                <view class="grow">
-                    <view class="small bold">{{locationName || '点击选择服务地址位置'}}</view>
-                    <view class="tiny muted location-hint">学生端仅展示距离，详细门牌付款后才开放</view>
-                </view>
-                <text class="location-action">{{locationName ? '重新选择' : '去选择'}}</text>
-            </view>
-            <view class="form-label address-label">详细门牌地址</view>
-            <input
-                class="address-input"
-                maxlength="120"
-                value="{{addressDetail}}"
-                bindinput="onAddressInput"
-                placeholder="例如：3 号楼 2 单元 401"
-            />
-            <view class="address-note">⌖ 详细门牌仅在中选并付款后向服务学生短期开放</view>
-        </view>
-
-        <view class="card form-card">
-            <view class="form-label">照护清单与备注</view>
             <textarea
-                class="textarea note-input"
+                class="textarea note-area"
                 maxlength="300"
                 value="{{note}}"
                 bindinput="onNoteInput"
-                placeholder="例如：每餐 1 勺半狗粮，换水，拍 2 张照片…"
+                placeholder="给宠护师留句暖心叮嘱吧，比如粮勺位置、爱喝流动水、怕吹风机…"
             />
-            <view class="tiny muted note-count">{{note.length}} / 300</view>
-        </view>
 
-        <view wx:if="{{!identityVerified}}" class="card identity-warning" bindtap="goIdentity">
-            <view class="grow">
-                <view class="small bold">发布前需完成实名认证</view>
-                <view class="tiny muted">实名资料加密存储，审核通过后才能发布任务</view>
-            </view>
-            <text class="identity-link">去认证 ›</text>
-        </view>
-
-        <view class="card form-card safety-card">
-            <view class="safety-row">
-                <view class="grow">
-                    <view class="small bold">已如实告知宠物健康与风险</view>
-                    <view class="tiny muted">包括疾病、传染风险、攻击史、过敏和用药情况</view>
+            <view class="trigger-stack">
+                <!-- 抽屉 1：上门地址 -->
+                <view class="drawer-trigger" bindtap="openAddressSheet">
+                    <view class="drawer-trigger-icon">
+                        <image class="drawer-trigger-svg" src="/assets/icons/pin.svg" mode="aspectFit" />
+                    </view>
+                    <view class="grow">
+                        <view class="small bold">{{community}} · {{addressDetail || '去填写门牌和定位'}}</view>
+                        <view class="tiny muted">{{locationName ? ('定位：' + locationName + ' · 付款后才对宠护师可见') : '接单前隐藏门牌，仅展示大概距离'}}</view>
+                    </view>
+                    <text class="drawer-trigger-arrow">{{addressDetail && latitude ? '修改 ›' : '去填写 ›'}}</text>
                 </view>
-                <switch color="#F97316" checked="{{safetyConfirmed}}" bindchange="toggleSafety" />
+
+                <!-- 抽屉 2：预约方式与预算明细 -->
+                <view class="drawer-trigger" bindtap="openBudgetSheet">
+                    <view class="drawer-trigger-icon">
+                        <image class="drawer-trigger-svg" src="/assets/icons/clock.svg" mode="aspectFit" />
+                    </view>
+                    <view class="grow">
+                        <view class="small bold tabular">{{mode === 'direct' ? '熟人直约' : mode === 'bid' ? '保密竞价' : '一口价快约'}} · 基础费 ¥{{budget}}</view>
+                        <view class="tiny muted">{{pricingPreview ? ('含安心保障费 ¥' + pricingPreview.ownerFeeText + ' · ' + pricingPreview.tierLabel) : ('共 ' + visitDays + ' 天 · 点击调整预算与方式')}}</view>
+                    </view>
+                    <text class="drawer-trigger-arrow">调整 ›</text>
+                </view>
+
+                <!-- 抽屉 3：安心告知约定 -->
+                <view class="drawer-trigger {{allSafetyConfirmed ? 'trigger-done' : ''}}" bindtap="openSafetySheet">
+                    <view class="drawer-trigger-icon">
+                        <image class="drawer-trigger-svg" src="/assets/icons/shield.svg" mode="aspectFit" />
+                    </view>
+                    <view class="grow">
+                        <view class="small bold">{{allSafetyConfirmed ? '已确认 4 项安心照护约定' : '确认宠物健康与三方安心约定'}}</view>
+                        <view class="tiny muted">{{allSafetyConfirmed ? '保障双方入户安全与透明履约' : '发布前花 5 秒确认即可'}}</view>
+                    </view>
+                    <text class="drawer-trigger-arrow {{allSafetyConfirmed ? 'arrow-sage' : ''}}">{{allSafetyConfirmed ? '已确认 ›' : '去确认 ›'}}</text>
+                </view>
             </view>
-            <view class="divider"></view>
-            <view class="agreement-row" data-field="cameraConfirmed" bindtap="toggleConsent">
-                <view class="agreement-box {{cameraConfirmed ? 'agreement-checked' : ''}}">{{cameraConfirmed ? '✓' : ''}}</view>
-                <text class="tiny muted">已披露室内摄像头/录音设备，并承诺仅用于照护与安全目的</text>
+
+            <view wx:if="{{!identityVerified}}" class="identity-pill" bindtap="goIdentity">
+                <image class="identity-svg" src="/assets/icons/alert.svg" mode="aspectFit" />
+                <view class="grow">
+                    <view class="small bold">发布前需完成 18+ 实名核验</view>
+                    <view class="tiny muted">仅用于入户安全校验，隐私加密保护</view>
+                </view>
+                <text class="identity-go">去核验 ›</text>
             </view>
-            <view class="agreement-row" data-field="mediaConsent" bindtap="toggleConsent">
-                <view class="agreement-box {{mediaConsent ? 'agreement-checked' : ''}}">{{mediaConsent ? '✓' : ''}}</view>
-                <text class="tiny muted">同意宠托师为履约和争议处理拍摄必要照片，不得用于传播或宣传</text>
-            </view>
-            <view class="agreement-row" bindtap="toggleAgreement">
-                <view class="agreement-box {{agreementAccepted ? 'agreement-checked' : ''}}">{{agreementAccepted ? '✓' : ''}}</view>
-                <text class="tiny muted">我已阅读并同意《上门宠物照护服务三方确认书》</text>
-            </view>
-            <view class="agreement-link" bindtap="showAgreement">查看协议全文 ›</view>
         </view>
     </block>
 </view>
 
-<view wx:if="{{!loading}}" class="publish-footer">
-    <view class="footer-price">
-        <text class="tiny muted">{{mode === 'bid' ? '预算上限' : '一口价'}}</text>
-        <text class="footer-money">¥{{budget}}</text>
+<!-- 底部悬浮柔暖预约条 -->
+<view wx:if="{{!loading}}" class="bottom-bar">
+    <view class="bottom-summary" bindtap="openBudgetSheet">
+        <text class="tiny muted">预估实付 · 明细 ▾</text>
+        <text class="price bottom-price">¥{{pricingPreview ? pricingPreview.ownerPayText : budget}}</text>
     </view>
-    <button class="btn-primary footer-submit" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">发布任务</button>
+    <button class="btn-primary submit-btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">
+        {{mode === 'direct' ? '发给 ' + targetSitterName : '发给附近宠护师'}}
+    </button>
+</view>
+
+<!-- 抽屉 1：上门地址与门牌 -->
+<view wx:if="{{showAddressSheet}}" class="sheet-mask" bindtap="closeSheets">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">上门地址与门牌</text>
+            <view class="sheet-close" bindtap="closeSheets">×</view>
+        </view>
+
+        <view class="sub-prompt no-top">所在片区 / 小区</view>
+        <view class="chips">
+            <view
+                wx:for="{{communityOptions}}"
+                wx:key="value"
+                class="chip {{item.selected ? 'chip-active' : ''}}"
+                data-value="{{item.value}}"
+                bindtap="selectCommunity"
+            >{{item.value}}</view>
+        </view>
+
+        <view class="sub-prompt">地图定位点（用于计算附近距离）</view>
+        <view class="drawer-trigger location-row {{locationName ? 'location-row-active' : ''}}" bindtap="chooseServiceLocation">
+            <view class="drawer-trigger-icon">
+                <image class="drawer-trigger-svg" src="/assets/icons/pin.svg" mode="aspectFit" />
+            </view>
+            <view class="grow">
+                <view class="small bold">{{locationName || '点这里从地图选个位置'}}</view>
+                <view class="tiny muted">接单前隐藏门牌，仅展示约几公里</view>
+            </view>
+            <text class="drawer-trigger-arrow">{{locationName ? '重选 ›' : '去选择 ›'}}</text>
+        </view>
+
+        <view class="sub-prompt">详细门牌（仅向确认后的宠护师展示）</view>
+        <input
+            class="soft-field"
+            maxlength="120"
+            value="{{addressDetail}}"
+            bindinput="onAddressInput"
+            placeholder="比如：3 号楼 2 单元 401"
+        />
+
+        <button class="btn-primary sheet-confirm-btn" bindtap="closeSheets">保存地址</button>
+    </view>
+</view>
+
+<!-- 抽屉 2：预约方式、预算与实时双边明细 -->
+<view wx:if="{{showBudgetSheet}}" class="sheet-mask" bindtap="closeSheets">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">预约方式与费用明细</text>
+            <view class="sheet-close" bindtap="closeSheets">×</view>
+        </view>
+
+        <view wx:if="{{mode !== 'direct'}}" class="mode-grid">
+            <view class="mode-card {{mode === 'fixed' ? 'mode-active' : ''}}" data-value="fixed" bindtap="selectMode">
+                <view class="small bold">一口价快约</view>
+                <view class="tiny muted mode-desc">定好价格，合适就立刻确认</view>
+            </view>
+            <view class="mode-card {{mode === 'bid' ? 'mode-active' : ''}}" data-value="bid" bindtap="selectMode">
+                <view class="small bold">保密竞价</view>
+                <view class="tiny muted mode-desc">设预算上限，附近邻里择优</view>
+            </view>
+        </view>
+
+        <view class="between budget-well">
+            <view>
+                <view class="small bold">{{mode === 'bid' ? '服务预算上限' : '基础服务费总额'}}</view>
+                <view class="tiny muted">含全部 {{visitDays}} 天上门照护</view>
+            </view>
+            <view class="stepper">
+                <view class="stepper-btn" data-delta="-10" bindtap="changeBudget">−</view>
+                <view class="stepper-value tabular"><text class="stepper-yen">¥</text>{{budget}}</view>
+                <view class="stepper-btn" data-delta="10" bindtap="changeBudget">＋</view>
+            </view>
+        </view>
+
+        <view wx:if="{{pricingPreview}}" class="fee-preview-box">
+            <view class="between fee-preview-line">
+                <text class="tiny muted">基础服务费</text>
+                <text class="tiny tabular">¥{{pricingPreview.baseText}}</text>
+            </view>
+            <view class="between fee-preview-line">
+                <text class="tiny muted">安心保障费（资金托管 / 意外保障）</text>
+                <text class="tiny tabular">＋ ¥{{pricingPreview.ownerFeeText}}</text>
+            </view>
+            <view class="between fee-preview-line fee-preview-total">
+                <text class="small bold">预估主人实付（{{pricingPreview.tierLabel}}）</text>
+                <text class="price">¥{{pricingPreview.ownerPayText}}</text>
+            </view>
+        </view>
+
+        <view class="sub-prompt">等待附近响应的时长</view>
+        <view class="chips">
+            <view
+                wx:for="{{deadlineOptions}}"
+                wx:key="minutes"
+                class="chip {{item.selected ? 'chip-active' : ''}}"
+                data-value="{{item.minutes}}"
+                bindtap="selectDeadline"
+            >{{item.label}}</view>
+        </view>
+
+        <button class="btn-primary sheet-confirm-btn" bindtap="closeSheets">确认预算</button>
+    </view>
+</view>
+
+<!-- 抽屉 3：安心照护约定 -->
+<view wx:if="{{showSafetySheet}}" class="sheet-mask" bindtap="closeSheets">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">安心照护约定</text>
+            <view class="sheet-close" bindtap="closeSheets">×</view>
+        </view>
+        <view class="tiny muted safety-intro">为了毛孩子和邻里宠护师双方的安全，出发前请确认以下 4 项简单约定：</view>
+
+        <view class="consent-stack">
+            <view class="consent-item" data-field="safetyConfirmed" bindtap="toggleConsent">
+                <view class="consent-dot {{safetyConfirmed ? 'consent-dot-on' : ''}}">{{safetyConfirmed ? '✓' : ''}}</view>
+                <view class="grow">
+                    <view class="small bold">已如实告知宠物健康与小脾气</view>
+                    <view class="tiny muted">含免疫、过敏、应激或护食情况</view>
+                </view>
+            </view>
+            <view class="consent-item" data-field="cameraConfirmed" bindtap="toggleConsent">
+                <view class="consent-dot {{cameraConfirmed ? 'consent-dot-on' : ''}}">{{cameraConfirmed ? '✓' : ''}}</view>
+                <view class="grow">
+                    <view class="small bold">已知情披露室内监控位置</view>
+                    <view class="tiny muted">仅用于照护与家庭安全，不涉隐私拍摄</view>
+                </view>
+            </view>
+            <view class="consent-item" data-field="mediaConsent" bindtap="toggleConsent">
+                <view class="consent-dot {{mediaConsent ? 'consent-dot-on' : ''}}">{{mediaConsent ? '✓' : ''}}</view>
+                <view class="grow">
+                    <view class="small bold">同意拍摄必要照护打卡凭证</view>
+                    <view class="tiny muted">仅在订单内留存，记录喂食换水与毛孩子状态</view>
+                </view>
+            </view>
+            <view class="consent-item" bindtap="toggleAgreement">
+                <view class="consent-dot {{agreementAccepted ? 'consent-dot-on' : ''}}">{{agreementAccepted ? '✓' : ''}}</view>
+                <view class="grow">
+                    <view class="small bold">同意《上门宠物照护服务三方确认书》</view>
+                    <view class="tiny agreement-link" catchtap="showAgreement">点这里查看协议全文 ›</view>
+                </view>
+            </view>
+        </view>
+
+        <button class="btn-sage sheet-confirm-btn" bindtap="confirmAllSafety">我已知晓并全部确认</button>
+    </view>
 </view>

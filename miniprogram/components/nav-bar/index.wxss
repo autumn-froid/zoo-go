@@ -4,9 +4,9 @@
     left: 0;
     right: 0;
     z-index: 70;
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(18rpx);
-    border-bottom: 1rpx solid rgba(229, 231, 235, 0.65);
+    background: rgba(250, 246, 240, 0.92);
+    backdrop-filter: blur(24rpx);
+    -webkit-backdrop-filter: blur(24rpx);
 }
 
 .nav-inner {
@@ -14,49 +14,64 @@
     display: flex;
     align-items: center;
     height: 92rpx;
-    padding: 0 210rpx 0 28rpx;
+    padding: 0 210rpx 0 32rpx;
 }
 
 .nav-back {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 60rpx;
-    height: 60rpx;
-    margin-left: -10rpx;
+    width: 78rpx;
+    height: 78rpx;
+    margin-left: -18rpx;
     border-radius: 50%;
-    font-size: 52rpx;
-    color: #1f2937;
-    line-height: 50rpx;
+}
+
+.nav-back:active {
+    background: #f3ece2;
+}
+
+.nav-back-icon {
+    width: 44rpx;
+    height: 44rpx;
 }
 
 .nav-title {
     font-size: 34rpx;
-    font-weight: 800;
-    color: #1f2937;
+    font-weight: 700;
+    color: #2e2622;
+    letter-spacing: -0.3rpx;
 }
 
 .nav-title-center {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 31rpx;
+    font-size: 32rpx;
     font-weight: 700;
+    color: #2e2622;
 }
 
 .nav-right {
     display: flex;
     align-items: center;
-    gap: 10rpx;
+    gap: 8rpx;
     margin-left: auto;
 }
 
 .nav-right-icon {
-    font-size: 34rpx;
-    color: #374151;
+    font-size: 32rpx;
+    color: #2e2622;
 }
 
 .nav-right-text {
-    font-size: 25rpx;
-    color: #ea580c;
+    display: inline-flex;
+    align-items: center;
+    min-height: 58rpx;
+    padding: 0 22rpx;
+    border-radius: 999rpx;
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #386a52;
+    background: #edf5f0;
 }

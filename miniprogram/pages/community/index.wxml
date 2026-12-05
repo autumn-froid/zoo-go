@@ -1,88 +1,384 @@
-<nav-bar title="邻里社区" back fallback-url="{{fallbackUrl}}" />
+<nav-bar title="毛孩子时光册" />
 
-<view class="page community-page">
-    <view class="community-hero">
-        <view class="hero-kicker">隔壁的毛孩子，也在这里被好好照顾</view>
-        <view class="hero-title">分享喂养日常，认识附近宠友</view>
+<view class="page moments-page">
+    <!-- 顶部克制手账导语 + 合成多事里程卡入口 -->
+    <view class="moments-header">
+        <view class="between header-top-row">
+            <view class="row header-kicker">
+                <image class="header-paw" src="/assets/icons/paw.svg" mode="aspectFit" />
+                <text>安静陪伴 · 无评论打扰</text>
+            </view>
+            <view
+                class="milestone-entry {{selectMode ? 'milestone-entry-cancel' : ''}}"
+                hover-class="tap-press"
+                bindtap="toggleSelectMode"
+            >
+                <image wx:if="{{!selectMode}}" class="milestone-entry-svg" src="/assets/icons/share-card.svg" mode="aspectFit" />
+                <text>{{selectMode ? '取消多选' : '合成里程卡'}}</text>
+            </view>
+        </view>
+        <view class="header-title">记下毛孩子的每一刻</view>
+        <view class="tiny muted header-sub">支持单条分享，也能选多件小事合成一张成长里程卡</view>
     </view>
 
-    <view class="card composer">
+    <!-- 多选模式温和引导条 -->
+    <view wx:if="{{selectMode}}" class="select-guide">
+        <text class="small bold select-guide-title">挑 2–6 条时光，合成一张成长里程单卡</text>
+        <view class="tiny muted">按时间先后自动排版，生日、养病、小低落都能连成故事</view>
+    </view>
+
+    <!-- 情绪印记筛选条 -->
+    <scroll-view class="mood-filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="mood-filter-row">
+            <view
+                class="mood-filter-pill {{activeMood === 'ALL' ? 'mood-filter-on' : ''}}"
+                data-code="ALL"
+                bindtap="selectMoodFilter"
+            >全部时光</view>
+            <view
+                wx:for="{{moodList}}"
+                wx:key="code"
+                class="mood-filter-pill {{activeMood === item.code ? 'mood-filter-on' : ''}}"
+                data-code="{{item.code}}"
+                bindtap="selectMoodFilter"
+            >
+                <image class="filter-svg" src="{{item.icon}}" mode="aspectFit" />
+                <text>{{item.name}}</text>
+            </view>
+        </view>
+    </scroll-view>
+
+    <!-- 时光卡片画廊（无评论区） -->
+    <view wx:if="{{loading}}" class="loading-wrap">正在翻开毛孩子时光册…</view>
+    <view wx:elif="{{error}}" class="card empty-box">
+        <view class="small muted">{{error}}</view>
+        <button class="btn-secondary retry-btn" bindtap="retry">重新加载</button>
+    </view>
+
+    <block wx:else>
+        <view wx:if="{{posts.length}}" class="moment-list">
+            <view
+                wx:for="{{posts}}"
+                wx:for-index="postIndex"
+                wx:key="id"
+                class="moment-card {{selectMode && item.selectOrder > 0 ? 'moment-card-selected' : ''}}"
+                style="background: {{item.moodBg}};"
+                data-id="{{item.id}}"
+                bindtap="onMomentCardTap"
+            >
+                <view class="moment-inner">
+                    <!-- 顶栏：情绪印记 + 里程碑 + 日期邮戳 / 多选序号 -->
+                    <view class="between moment-top">
+                        <view class="row mood-stamp-pill" style="background: {{item.moodAccentSoft}}; color: {{item.moodAccent}};">
+                            <image class="stamp-svg" src="{{item.moodIcon}}" mode="aspectFit" />
+                            <text>{{item.moodStamp}}<text wx:if="{{item.milestoneText}}"> · {{item.milestoneText}}</text></text>
+                        </view>
+                        <view class="row moment-date-wrap">
+                            <text wx:if="{{item.isPrivate}}" class="private-pill">仅自己可见</text>
+                            <text wx:elif="{{item.mine && item.statusText}}" class="status-tag">{{item.statusText}}</text>
+                            <text class="tiny muted tabular">{{item.dateStamp.full}}</text>
+                            <view wx:if="{{selectMode}}" class="select-badge {{item.selectOrder > 0 ? 'select-badge-on' : ''}}">
+                                <text wx:if="{{item.selectOrder > 0}}">{{item.selectOrder}}</text>
+                            </view>
+                        </view>
+                    </view>
+
+                    <!-- 有图：拍立得感图片区 -->
+                    <view wx:if="{{item.images.length}}" class="moment-photos moment-photos-{{item.images.length === 1 ? '1' : item.images.length === 2 ? '2' : 'grid'}}">
+                        <image
+                            wx:for="{{item.images}}"
+                            wx:for-item="image"
+                            wx:key="path"
+                            class="moment-photo"
+                            src="{{image.url}}"
+                            mode="aspectFill"
+                            data-src="{{image.url}}"
+                            data-post-index="{{postIndex}}"
+                            bindtap="previewPostImage"
+                            binderror="onPostImageError"
+                        />
+                    </view>
+
+                    <!-- 无图：文艺信笺内卡片（特别适合难过/小低落/随笔） -->
+                    <view wx:if="{{!item.images.length && item.content}}" class="letter-frame" style="background: {{item.moodBg}};">
+                        <text class="letter-quote" style="color: {{item.moodAccent}};">“</text>
+                        <text class="letter-text" user-select>{{item.content}}</text>
+                    </view>
+
+                    <!-- 有图时的正文 -->
+                    <text wx:elif="{{item.content}}" class="moment-content" user-select>{{item.content}}</text>
+
+                    <view wx:if="{{item.mine && item.reviewNote}}" class="review-note">审核说明：{{item.reviewNote}}</view>
+
+                    <!-- 毛孩子与主人署名 -->
+                    <view class="between moment-meta">
+                        <view class="row author-mini">
+                            <image wx:if="{{item.author.avatarUrl}}" class="mini-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill" />
+                            <view wx:else class="mini-avatar mini-avatar-fallback">{{item.author.initial}}</view>
+                            <view>
+                                <view class="tiny bold meta-pet">
+                                    <text wx:if="{{item.petName}}">{{item.petName}}<text wx:if="{{item.petBreed}}"> · {{item.petBreed}}</text></text>
+                                    <text wx:else>{{item.author.name}}</text>
+                                </view>
+                                <view class="tiny muted">{{item.petName ? (item.author.name + ' · ') : ''}}{{item.timeText}}</view>
+                            </view>
+                        </view>
+                    </view>
+
+                    <!-- 底部轻互动栏：仅单向「暖一下抱抱」+「生成分享卡」，彻底无评论 -->
+                    <view wx:if="{{!selectMode}}" class="between moment-foot">
+                        <view
+                            class="hug-pill {{item.huggedByMe ? 'hug-pill-on' : ''}}"
+                            hover-class="tap-press"
+                            data-index="{{postIndex}}"
+                            catchtap="toggleHug"
+                        >
+                            <image class="foot-svg" src="/assets/icons/heart.svg" mode="aspectFit" />
+                            <text>{{item.huggedByMe ? '已送抱抱' : '抱抱'}}{{item.hugCount > 0 ? (' · ' + item.hugCount) : ''}}</text>
+                        </view>
+
+                        <view
+                            class="share-card-pill"
+                            hover-class="tap-press"
+                            data-index="{{postIndex}}"
+                            catchtap="openShareSheet"
+                        >
+                            <image class="foot-svg" src="/assets/icons/share-card.svg" mode="aspectFit" />
+                            <text>生成分享卡</text>
+                        </view>
+                    </view>
+                </view>
+            </view>
+        </view>
+
+        <view wx:else class="card empty-box">
+            <image class="empty-paw" src="/assets/icons/paw.svg" mode="aspectFit" />
+            <view class="bold">这一页时光还空着</view>
+            <view class="tiny muted empty-desc">点右下角「记一刻」，留下毛孩子的第一张时光纪念卡吧</view>
+        </view>
+
+        <button wx:if="{{hasMore}}" class="btn-ghost load-more-btn" loading="{{loadingMore}}" bindtap="loadMore">翻看更早的时光</button>
+        <view wx:elif="{{posts.length}}" class="feed-end">—— 已经翻到时光册的最后一页 ——</view>
+    </block>
+</view>
+
+<!-- 右下角悬浮「记一刻」按钮（非多选模式下展示） -->
+<view wx:if="{{!selectMode}}" class="fab-record" hover-class="tap-press" bindtap="openComposer">
+    <text class="fab-plus">＋</text>
+    <text class="fab-label">记一刻</text>
+</view>
+
+<!-- 多选模式底部悬浮合成里程卡栏 -->
+<view wx:if="{{selectMode}}" class="select-bottom-bar">
+    <view class="grow">
+        <view class="small bold tabular">已选 {{selectedPostIds.length}} / 6 条时光</view>
+        <view class="tiny muted">{{selectedPostIds.length < 2 ? '至少选 2 条就能合成里程单卡啦' : '已就绪，点击预览你的专属里程卡'}}</view>
+    </view>
+    <button
+        class="btn-primary build-milestone-btn"
+        disabled="{{selectedPostIds.length < 2}}"
+        bindtap="openMilestoneSheet"
+    >生成里程卡</button>
+</view>
+
+<!-- 抽屉 1：记录毛孩子时光抽屉 -->
+<view wx:if="{{showComposer}}" class="sheet-mask" bindtap="closeComposer">
+    <view class="sheet composer-sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">记下这一刻</text>
+            <view class="sheet-close" bindtap="closeComposer">×</view>
+        </view>
+
+        <view class="composer-label">此刻是什么心情或日子？</view>
+        <scroll-view class="mood-pick-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+            <view class="mood-pick-row">
+                <view
+                    wx:for="{{moodList}}"
+                    wx:key="code"
+                    class="mood-pick-card {{draftMood === item.code ? 'mood-pick-card-on' : ''}}"
+                    style="background: {{draftMood === item.code ? item.bg : '#F3ECE2'}}; border-color: {{draftMood === item.code ? item.accent : 'transparent'}};"
+                    data-code="{{item.code}}"
+                    bindtap="pickDraftMood"
+                >
+                    <image class="mood-pick-svg" src="{{item.icon}}" mode="aspectFit" />
+                    <text class="mood-pick-name">{{item.name}}</text>
+                    <text class="tiny muted mood-pick-stamp">{{item.stamp}}</text>
+                </view>
+            </view>
+        </scroll-view>
+        <view class="tiny mood-prompt-tip" style="color: {{draftMoodTheme.accent}};">{{draftMoodTheme.prompt}}</view>
+
+        <!-- 生日 / 纪念日专属小标签 -->
+        <block wx:if="{{draftMoodTheme.milestoneLabel}}">
+            <view class="composer-label">{{draftMoodTheme.milestoneLabel}}</view>
+            <input
+                class="soft-field"
+                maxlength="24"
+                value="{{milestoneText}}"
+                bindinput="onMilestoneInput"
+                placeholder="{{draftMoodTheme.milestonePlaceholder}}"
+            />
+        </block>
+
+        <!-- 关联自家毛孩子（选填） -->
+        <block wx:if="{{myPets.length}}">
+            <view class="composer-label">关于哪位毛孩子？（选填）</view>
+            <view class="chips">
+                <view
+                    wx:for="{{myPets}}"
+                    wx:key="id"
+                    class="chip {{selectedPetId === item.id ? 'chip-active' : ''}}"
+                    data-id="{{item.id}}"
+                    bindtap="toggleDraftPet"
+                >{{item.name}}</view>
+            </view>
+        </block>
+
+        <view class="composer-label">想对 TA 或自己说些什么？</view>
         <textarea
-            class="composer-input"
+            class="textarea composer-textarea"
             maxlength="500"
             value="{{content}}"
             bindinput="onContentInput"
-            placeholder="今天毛孩子有什么新鲜事？"
-            auto-height
+            placeholder="{{draftMoodTheme.placeholder}}"
         />
-        <view wx:if="{{images.length}}" class="selected-grid">
-            <view wx:for="{{images}}" wx:key="src" class="selected-item">
+
+        <!-- 图片选择区 -->
+        <view class="composer-photos">
+            <view class="selected-item" wx:for="{{images}}" wx:key="src">
                 <image class="selected-image" src="{{item.src}}" mode="aspectFill" data-src="{{item.src}}" bindtap="previewSelectedImage" />
                 <view class="remove-image" data-index="{{index}}" catchtap="removeImage">×</view>
             </view>
-        </view>
-        <view class="composer-hint">发布后进入审核；新账号 3 条/日，普通账号 10 条/日，单帖最多 9 图，每日最多上传 30 图；待审图片仅你和审核员可见</view>
-        <view class="composer-foot">
-            <view class="image-picker" bindtap="chooseImages">
-                <text class="image-picker-icon">▧</text>
-                <text>图片 {{images.length}}/9</text>
-            </view>
-            <button class="publish-button" loading="{{publishing}}" disabled="{{publishing || !canPublish}}" bindtap="publish">发布动态</button>
-        </view>
-    </view>
-
-    <view class="section-head feed-head">
-        <text class="section-title">最新动态</text>
-        <text class="tiny muted">下拉刷新</text>
-    </view>
-
-    <view wx:if="{{loading}}" class="loading-wrap">正在加载社区动态…</view>
-    <view wx:elif="{{error}}" class="card empty">
-        {{error}}
-        <button class="btn-secondary retry-button" bindtap="retry">重新加载</button>
-    </view>
-    <block wx:else>
-        <view wx:if="{{posts.length}}" class="post-list">
-            <view class="card post-card" wx:for="{{posts}}" wx:for-index="postIndex" wx:key="id">
-                <view class="author-row">
-                    <image wx:if="{{item.author.avatarUrl}}" class="author-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill" />
-                    <view wx:else class="author-avatar author-avatar-fallback">{{item.author.initial}}</view>
-                    <view class="grow">
-                        <view class="author-name-row">
-                            <text class="author-name">{{item.author.name}}</text>
-                            <text wx:if="{{item.author.verified}}" class="verified">已核验</text>
-                            <text wx:if="{{item.mine}}" class="mine-badge">我的</text>
-                            <text wx:if="{{item.mine && item.statusText}}" class="post-status post-status-{{item.statusClass}}">{{item.statusText}}</text>
-                        </view>
-                        <view class="tiny muted post-time">{{item.timeText}}</view>
-                    </view>
-                </view>
-                <text wx:if="{{item.content}}" class="post-content" user-select>{{item.content}}</text>
-                <view wx:if="{{item.mine && item.reviewNote}}" class="post-review-note">审核说明：{{item.reviewNote}}</view>
-                <view wx:if="{{item.images.length}}" class="post-images post-images-{{item.images.length}}">
-                    <image
-                        wx:for="{{item.images}}"
-                        wx:for-item="image"
-                        wx:key="path"
-                        class="post-image"
-                        src="{{image.url}}"
-                        mode="aspectFill"
-                        data-src="{{image.url}}"
-                        data-post-index="{{postIndex}}"
-                        bindtap="previewPostImage"
-                        binderror="onPostImageError"
-                    />
-                </view>
+            <view wx:if="{{images.length < 9}}" class="add-img-tile" hover-class="tap-press" bindtap="chooseImages">
+                <image class="add-img-svg" src="/assets/icons/camera.svg" mode="aspectFit" />
+                <text class="tiny muted">{{images.length}}/9 图</text>
             </view>
         </view>
-        <view wx:else class="empty-state">
-            <view class="empty-emoji">◎</view>
-            <view class="bold">社区还很安静</view>
-            <view class="tiny muted">发布第一条动态，和附近宠友打个招呼</view>
+
+        <!-- 可见性开关：公开静享（无评论）或仅自己珍藏 -->
+        <view class="visibility-bar">
+            <view
+                class="vis-pill {{visibility === 'PUBLIC' ? 'vis-pill-on' : ''}}"
+                data-value="PUBLIC"
+                bindtap="selectVisibility"
+            >公开到时光墙（无评论）</view>
+            <view
+                class="vis-pill {{visibility === 'PRIVATE' ? 'vis-pill-on' : ''}}"
+                data-value="PRIVATE"
+                bindtap="selectVisibility"
+            >仅自己珍藏</view>
         </view>
-        <button wx:if="{{hasMore}}" class="load-more" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
-        <view wx:elif="{{posts.length}}" class="feed-end">已经看到全部动态</view>
-    </block>
+
+        <button class="btn-primary publish-btn" loading="{{publishing}}" disabled="{{publishing || !canPublish}}" bindtap="publish">
+            留住这一刻
+        </button>
+    </view>
 </view>
+
+<!-- 抽屉 2：分享时光纪念卡预览与导出抽屉 -->
+<view wx:if="{{showShareSheet}}" class="sheet-mask" bindtap="closeShareSheet">
+    <view class="sheet share-sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">毛孩子时光纪念卡</text>
+            <view class="sheet-close" bindtap="closeShareSheet">×</view>
+        </view>
+
+        <!-- 实时渲染好的高清 3:4 纪念卡预览 -->
+        <view class="poster-stage">
+            <image wx:if="{{posterTempPath}}" class="poster-preview" src="{{posterTempPath}}" mode="widthFix" bindtap="previewPoster" />
+            <view wx:else class="poster-loading">正在精心排版这张纪念卡…</view>
+        </view>
+
+        <!-- 3 种卡片纸张风格切换 + 落款开关 -->
+        <view class="between style-bar">
+            <view class="row style-pills">
+                <view class="style-pill {{posterStyle === 'mood' ? 'style-pill-on' : ''}}" data-style="mood" bindtap="switchPosterStyle">情绪暖纸</view>
+                <view class="style-pill {{posterStyle === 'polaroid' ? 'style-pill-on' : ''}}" data-style="polaroid" bindtap="switchPosterStyle">纯净拍立得</view>
+                <view class="style-pill {{posterStyle === 'letter' ? 'style-pill-on' : ''}}" data-style="letter" bindtap="switchPosterStyle">柔光信笺</view>
+            </view>
+            <view class="footer-toggle" bindtap="togglePosterFooter">
+                {{showPosterFooter ? '✓ 带落款' : '去落款'}}
+            </view>
+        </view>
+
+        <view class="share-actions">
+            <button class="btn-ghost share-btn" disabled="{{!posterTempPath}}" bindtap="savePosterToAlbum">存图发朋友圈</button>
+            <button class="btn-primary share-btn" open-type="share" disabled="{{renderingPoster}}">发给微信好友</button>
+        </view>
+    </view>
+</view>
+
+<!-- 抽屉 3：多条合集「毛孩子成长里程卡」预览与导出抽屉 -->
+<view wx:if="{{showMilestoneSheet}}" class="sheet-mask" bindtap="closeMilestoneSheet">
+    <view class="sheet share-sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">毛孩子成长里程卡</text>
+            <view class="sheet-close" bindtap="closeMilestoneSheet">×</view>
+        </view>
+
+        <!-- 可滚动高清垂直长卡预览 -->
+        <scroll-view class="milestone-preview-scroll" scroll-y>
+            <view class="milestone-preview-inner">
+                <image
+                    wx:if="{{milestoneTempPath}}"
+                    class="milestone-preview-img"
+                    src="{{milestoneTempPath}}"
+                    mode="widthFix"
+                    bindtap="previewMilestonePoster"
+                />
+                <view wx:else class="poster-loading">正在将 {{selectedPostIds.length}} 段记忆排成里程卡…</view>
+            </view>
+        </scroll-view>
+
+        <!-- 里程卡标题快捷胶囊与自定义 -->
+        <view class="milestone-title-row">
+            <input
+                class="soft-field milestone-title-input"
+                maxlength="16"
+                value="{{milestoneCardTitle}}"
+                bindinput="onMilestoneTitleInput"
+                bindconfirm="refreshMilestoneCard"
+                placeholder="给这张里程卡起个标题…"
+            />
+            <view class="refresh-title-btn" bindtap="refreshMilestoneCard">更新</view>
+        </view>
+        <scroll-view class="title-preset-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+            <view class="title-preset-row">
+                <view
+                    wx:for="{{milestoneTitlePresets}}"
+                    wx:key="*this"
+                    class="title-preset-chip {{milestoneCardTitle === item ? 'title-preset-on' : ''}}"
+                    data-title="{{item}}"
+                    bindtap="pickMilestoneTitle"
+                >{{item}}</view>
+            </view>
+        </scroll-view>
+
+        <!-- 3 种里程卡版式风格切换 -->
+        <view class="between style-bar">
+            <view class="row style-pills">
+                <view class="style-pill {{milestoneStyle === 'timeline' ? 'style-pill-on' : ''}}" data-style="timeline" bindtap="switchMilestoneStyle">暖纸时间轴</view>
+                <view class="style-pill {{milestoneStyle === 'film' ? 'style-pill-on' : ''}}" data-style="film" bindtap="switchMilestoneStyle">胶片回忆录</view>
+                <view class="style-pill {{milestoneStyle === 'almanac' ? 'style-pill-on' : ''}}" data-style="almanac" bindtap="switchMilestoneStyle">信笺年鉴</view>
+            </view>
+            <view class="footer-toggle" bindtap="toggleMilestoneFooter">
+                {{showMilestoneFooter ? '✓ 带落款' : '去落款'}}
+            </view>
+        </view>
+
+        <view class="share-actions">
+            <button class="btn-ghost share-btn" disabled="{{!milestoneTempPath}}" bindtap="saveMilestoneToAlbum">存图发朋友圈</button>
+            <button class="btn-primary share-btn" open-type="share" disabled="{{renderingMilestone}}">发给微信好友</button>
+        </view>
+    </view>
+</view>
+
+<!-- 离屏 Canvas 2D（用于高清生成单卡 3:4、里程长卡与 5:4 微信转发卡） -->
+<canvas type="2d" id="posterCanvas" class="offscreen-canvas" style="width: 750px; height: 1040px;"></canvas>
+<canvas type="2d" id="milestoneCanvas" class="offscreen-canvas" style="width: 750px; height: 1600px;"></canvas>
+<canvas type="2d" id="share54Canvas" class="offscreen-canvas" style="width: 500px; height: 400px;"></canvas>
 
 <tab-bar role="{{role}}" active="community" />

@@ -42,9 +42,24 @@ const deviceID = () => {
     return value
 }
 
+const defaultApiBase = () => {
+    const saved = wx.getStorageSync('apiBase')
+    if (saved) {
+        return saved
+    }
+    try {
+        const info = wx.getAccountInfoSync && wx.getAccountInfoSync()
+        const sys = wx.getSystemInfoSync && wx.getSystemInfoSync()
+        if (info && info.miniProgram && info.miniProgram.envVersion === 'develop' && sys && sys.platform === 'devtools') {
+            return 'http://127.0.0.1:8080'
+        }
+    } catch (_ignore) {}
+    return 'http://1.92.99.17:8080'
+}
+
 App({
     globalData: {
-        apiBase: wx.getStorageSync('apiBase') || 'http://1.92.99.17:8080',
+        apiBase: defaultApiBase(),
         token: '',
         profile: null,
         authReady: null,
