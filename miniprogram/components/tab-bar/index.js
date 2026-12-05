@@ -1,16 +1,15 @@
 const OWNER_TABS = [
-    {label: '首页', icon: '⌂', url: '/pages/owner/home/index', key: 'home'},
-    {label: '社区', icon: '◎', url: '/pages/community/index?role=owner', key: 'community'},
-    {label: '订单', icon: '▤', url: '/pages/owner/orders/index', key: 'orders'},
-    {label: '我的', icon: '○', url: '/pages/owner/me/index', key: 'me'},
+    {label: '首页', icon: '/assets/icons/tab-home.svg', activeIcon: '/assets/icons/tab-home-active.svg', url: '/pages/owner/home/index', key: 'home'},
+    {label: '时光', icon: '/assets/icons/tab-community.svg', activeIcon: '/assets/icons/tab-community-active.svg', url: '/pages/community/index?role=owner', key: 'community'},
+    {label: '订单', icon: '/assets/icons/tab-orders.svg', activeIcon: '/assets/icons/tab-orders-active.svg', url: '/pages/owner/orders/index', key: 'orders'},
+    {label: '我的', icon: '/assets/icons/tab-me.svg', activeIcon: '/assets/icons/tab-me-active.svg', url: '/pages/owner/me/index', key: 'me'},
 ]
 
 const STUDENT_TABS = [
-    {label: '任务大厅', icon: '⌕', url: '/pages/student/hall/index', key: 'hall'},
-    {label: '社区', icon: '◎', url: '/pages/community/index?role=student', key: 'community'},
-    {label: '我的任务', icon: '✓', url: '/pages/student/tasks/index', key: 'tasks'},
-    {label: '收益', icon: '¥', url: '/pages/student/earnings/index', key: 'earnings'},
-    {label: '我的', icon: '○', url: '/pages/student/verify/index', key: 'verify'},
+    {label: '大厅', icon: '/assets/icons/tab-hall.svg', activeIcon: '/assets/icons/tab-hall-active.svg', url: '/pages/student/hall/index', key: 'hall'},
+    {label: '任务', icon: '/assets/icons/tab-tasks.svg', activeIcon: '/assets/icons/tab-tasks-active.svg', url: '/pages/student/tasks/index', key: 'tasks'},
+    {label: '收益', icon: '/assets/icons/tab-earnings.svg', activeIcon: '/assets/icons/tab-earnings-active.svg', url: '/pages/student/earnings/index', key: 'earnings'},
+    {label: '我的', icon: '/assets/icons/tab-me.svg', activeIcon: '/assets/icons/tab-me-active.svg', url: '/pages/student/verify/index', key: 'verify'},
 ]
 
 Component({
@@ -34,6 +33,9 @@ Component({
             const {url, key} = event.currentTarget.dataset
             if (key === this.data.active) {
                 return
+            }
+            if (wx.vibrateShort) {
+                wx.vibrateShort({type: 'light'})
             }
             wx.reLaunch({url})
         },

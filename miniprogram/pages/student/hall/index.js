@@ -1,13 +1,17 @@
 const {request} = require('../../../utils/api')
-const {decorateTask, money} = require('../../../utils/format')
+const {decorateTask, money, tapFeedback} = require('../../../utils/format')
 
 Page({
     data: {
         loading: true,
         error: '',
         student: null,
+        profile: null,
+        canTakeOrders: false,
+        ratingText: '新入驻',
         tasks: [],
-        availableCount: 0,
+        filteredTasks: [],
+        categoryFilter: 'ALL',
         locating: false,
         locationDenied: false,
     },
@@ -41,25 +45,34 @@ Page({
                     radiusKm: 5,
                 },
             })
-            const [student, tasks] = await Promise.all([
+            const [profile, student, tasks] = await Promise.all([
+                request('/v1/auth/me'),
                 request('/v1/student/profile'),
                 request('/v1/student/tasks/available'),
             ])
+            const earlyBirdActive = Boolean(student.earlyBird && student.earlyBirdRemaining > 0)
             const decorated = (tasks || []).map((task) => {
                 const view = decorateTask(task)
+                const rate = earlyBirdActive ? 1.0 : 0.85
+                const netEstimate = money(Math.round(task.budgetFen * rate))
+                const modeLabel = task.mode === 'direct' ? '熟人直约' : task.mode === 'fixed' ? '一口价' : '预算上限'
                 return {
                     ...view,
-                    suggestedText: money(Math.max(2000, Math.round(task.budgetFen * 0.8))),
-                    fixedMode: task.mode === 'fixed',
+                    modeLabel,
+                    netHint: earlyBirdActive ? `早鸟 0 佣金 · 预计全额 ¥${netEstimate}` : `预计到手约 ¥${netEstimate}（熟人复购更低）`,
                     myBidText: task.myBid ? money(task.myBid.priceFen) : '',
                 }
             })
+            const categoryFilter = this.data.categoryFilter
             this.setData({
                 loading: false,
                 error: '',
+                profile,
                 student,
+                canTakeOrders: Boolean(profile && profile.verified),
+                ratingText: student.rating > 0 ? Number(student.rating).toFixed(1) : '新入驻',
                 tasks: decorated,
-                availableCount: decorated.length,
+                filteredTasks: this.filterByCategory(decorated, categoryFilter),
                 locating: false,
                 locationDenied: false,
             })
@@ -69,9 +82,25 @@ Page({
                 loading: false,
                 locating: false,
                 locationDenied,
-                error: locationDenied ? '需要获取你的当前位置，才能匹配 5 公里内的任务。' : error.message,
+                error: locationDenied ? '需要获取你的当前位置，才能匹配 5 公里内的照护任务。' : error.message,
             })
         }
+    },
+
+    filterByCategory(list, filter) {
+        if (filter === 'ALL') {
+            return list
+        }
+        return list.filter((item) => item.serviceCategory === filter)
+    },
+
+    selectCategoryFilter(event) {
+        tapFeedback()
+        const value = event.currentTarget.dataset.value
+        this.setData({
+            categoryFilter: value,
+            filteredTasks: this.filterByCategory(this.data.tasks, value),
+        })
     },
 
     getCurrentLocation() {
@@ -95,6 +124,10 @@ Page({
     },
 
     goVerify() {
+        if (!this.data.canTakeOrders) {
+            wx.navigateTo({url: '/pages/identity/index'})
+            return
+        }
         wx.reLaunch({url: '/pages/student/verify/index'})
     },
 

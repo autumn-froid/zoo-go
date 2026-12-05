@@ -1,50 +1,117 @@
-<nav-bar title="添加宠物档案" back />
+<nav-bar title="毛孩子名片" back />
 
-<view class="page pet-edit-page">
-    <view class="pet-intro">
-        <view class="pet-intro-title">让服务学生提前认识毛孩子</view>
-        <view class="pet-intro-desc">饮食、性格和注意事项会随任务展示，详细门牌不会公开。</view>
+<view class="page page-no-tab pet-edit-page">
+    <!-- 实时预览宠物名片卡：边填边长出名片，告别后台表单感 -->
+    <view class="preview-card" hover-class="tap-press" bindtap="choosePhoto">
+        <view class="preview-avatar-wrap">
+            <image wx:if="{{imagePath}}" class="preview-avatar" src="{{imagePath}}" mode="aspectFill" />
+            <view wx:else class="preview-avatar preview-avatar-empty">
+                <image
+                    class="preview-species-svg"
+                    src="{{species === '狗' ? '/assets/icons/dog.svg' : '/assets/icons/cat.svg'}}"
+                    mode="aspectFit"
+                />
+            </view>
+            <view class="preview-cam-badge">
+                <image class="preview-cam-svg" src="/assets/icons/camera.svg" mode="aspectFit" />
+            </view>
+        </view>
+        <view class="grow preview-info">
+            <view class="row preview-name-row">
+                <text class="preview-name">{{name || '给毛孩子起个昵称'}}</text>
+                <text class="preview-species-pill">{{species === '狗' ? '汪星人' : '喵星人'}}</text>
+            </view>
+            <view class="tiny muted preview-meta">{{breed || '选个品种'}} · {{age || '大概几岁'}} · 点击左侧换头像</view>
+            <view wx:if="{{selectedFlags.length}}" class="preview-flags">
+                <text class="preview-flag" wx:for="{{selectedFlags}}" wx:key="*this">{{item}}</text>
+            </view>
+            <view wx:else class="tiny preview-hint">点下方小标签，让宠护师一眼懂 TA</view>
+        </view>
     </view>
 
-    <view class="card form-card">
-        <view class="photo-row" bindtap="choosePhoto">
-            <image wx:if="{{imagePath}}" class="pet-photo" src="{{imagePath}}" mode="aspectFill" />
-            <view wx:else class="pet-photo pet-photo-empty">＋</view>
-            <view class="grow">
-                <view class="bold">宠物照片</view>
-                <view class="tiny muted photo-hint">选填，支持 JPG / PNG / WebP / GIF，最大 8MB</view>
-            </view>
-            <text class="photo-arrow">›</text>
-        </view>
-
-        <view class="field-divider"></view>
-
-        <view class="form-label">名字 <text class="required">*</text></view>
-        <input class="field-input" maxlength="30" value="{{name}}" bindinput="onNameInput" placeholder="例如：豆豆" />
-
-        <view class="form-label field-gap">宠物类型</view>
-        <view class="chips">
+    <!-- 分组卡 1：认识 TA -->
+    <view class="card group-card">
+        <view class="group-title">TA 是哪种小可爱？</view>
+        <view class="species-grid">
             <view
-                wx:for="{{speciesOptions}}"
-                wx:key="value"
-                class="chip {{item.selected ? 'chip-active' : ''}}"
-                data-value="{{item.value}}"
+                class="species-card {{species === '猫' ? 'species-card-active' : ''}}"
+                data-value="猫"
                 bindtap="selectSpecies"
-            >{{item.value}}</view>
+            >
+                <image class="species-svg" src="/assets/icons/cat.svg" mode="aspectFit" />
+                <view>
+                    <view class="small bold">喵星人</view>
+                    <view class="tiny muted">猫咪日常照护</view>
+                </view>
+            </view>
+            <view
+                class="species-card {{species === '狗' ? 'species-card-sage' : ''}}"
+                data-value="狗"
+                bindtap="selectSpecies"
+            >
+                <image class="species-svg" src="/assets/icons/dog.svg" mode="aspectFit" />
+                <view>
+                    <view class="small bold">汪星人</view>
+                    <view class="tiny muted">喂养或上门遛狗</view>
+                </view>
+            </view>
         </view>
 
-        <view class="field-grid">
-            <view class="field-cell">
-                <view class="form-label field-gap">品种</view>
-                <input class="field-input" maxlength="30" value="{{breed}}" bindinput="onBreedInput" placeholder="金毛 / 英短" />
-            </view>
-            <view class="field-cell">
-                <view class="form-label field-gap">年龄</view>
-                <input class="field-input" maxlength="20" value="{{age}}" bindinput="onAgeInput" placeholder="3 岁" />
-            </view>
+        <view class="field-block">
+            <view class="field-prompt">TA 叫什么名字？</view>
+            <input
+                class="soft-field"
+                maxlength="30"
+                value="{{name}}"
+                bindinput="onNameInput"
+                placeholder="比如：豆豆、年糕、汤圆…"
+            />
         </view>
 
-        <view class="form-label field-gap">性格与照护提醒</view>
+        <view class="field-block">
+            <view class="field-prompt">品种是？（点选或自己填）</view>
+            <view class="chips quick-chips">
+                <view
+                    wx:for="{{breedPresets}}"
+                    wx:key="*this"
+                    class="chip {{breed === item ? 'chip-active' : ''}}"
+                    data-value="{{item}}"
+                    bindtap="pickBreed"
+                >{{item}}</view>
+            </view>
+            <input
+                class="soft-field soft-field-sub"
+                maxlength="30"
+                value="{{breed}}"
+                bindinput="onBreedInput"
+                placeholder="也可以手动输入其他品种"
+            />
+        </view>
+
+        <view class="field-block">
+            <view class="field-prompt">大概多大啦？</view>
+            <view class="chips quick-chips">
+                <view
+                    wx:for="{{agePresets}}"
+                    wx:key="*this"
+                    class="chip {{age === item ? 'chip-active' : ''}}"
+                    data-value="{{item}}"
+                    bindtap="pickAge"
+                >{{item}}</view>
+            </view>
+            <input
+                class="soft-field soft-field-sub"
+                maxlength="20"
+                value="{{age}}"
+                bindinput="onAgeInput"
+                placeholder="或输入具体年龄，比如 2 岁半"
+            />
+        </view>
+    </view>
+
+    <!-- 分组卡 2：小性格与叮嘱 -->
+    <view class="card group-card">
+        <view class="group-title">TA 的小性格与照护提醒</view>
         <view class="chips">
             <view
                 wx:for="{{flagOptions}}"
@@ -55,16 +122,18 @@
             >{{item.value}}</view>
         </view>
 
-        <view class="form-label field-gap">补充说明</view>
-        <textarea
-            class="textarea note-input"
-            maxlength="300"
-            value="{{note}}"
-            bindinput="onNoteInput"
-            placeholder="例如：每餐一勺半，喝凉白开，不咬人但怕吹风机…"
-        />
-        <view class="tiny muted note-count">{{note.length}} / 300</view>
+        <view class="field-block">
+            <view class="field-prompt">还有什么想叮嘱宠护师的吗？</view>
+            <textarea
+                class="textarea"
+                maxlength="300"
+                value="{{note}}"
+                bindinput="onNoteInput"
+                placeholder="比如：爱喝流动水、每天一勺半猫粮、怕吸尘器但喜欢摸下巴…"
+            />
+            <view class="tiny muted note-count tabular">{{note.length}} / 300</view>
+        </view>
     </view>
 
-    <button class="btn-primary submit-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">保存宠物档案</button>
+    <button class="btn-primary submit-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">保存毛孩子名片</button>
 </view>

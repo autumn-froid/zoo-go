@@ -1,0 +1,69 @@
+<nav-bar title="时光纪念卡" back fallback-url="/pages/community/index?role=owner" />
+
+<view class="page page-no-tab moment-detail-page">
+    <view wx:if="{{loading}}" class="loading-wrap">正在展开这张时光纪念卡…</view>
+
+    <view wx:elif="{{error}}" class="card error-box">
+        <image class="error-paw" src="/assets/icons/paw.svg" mode="aspectFit" />
+        <view class="bold">{{error}}</view>
+        <button class="btn-primary back-btn" bindtap="goGallery">逛逛时光册</button>
+    </view>
+
+    <block wx:elif="{{post}}">
+        <!-- 单张完整时光纪念明信片（安静浏览，无评论区） -->
+        <view class="keepsake-outer" style="background: {{post.moodBg}};">
+            <view class="keepsake-card">
+                <view class="between keepsake-head">
+                    <view>
+                        <view class="date-en" style="color: {{post.moodAccent}};">{{post.dateStamp.monthEn}} {{post.dateStamp.day}}</view>
+                        <view class="tiny muted tabular">{{post.dateStamp.full}}</view>
+                    </view>
+                    <view class="row stamp-badge" style="background: {{post.moodAccentSoft}}; color: {{post.moodAccent}};">
+                        <image class="stamp-icon" src="{{post.moodIcon}}" mode="aspectFit" />
+                        <text>{{post.moodStamp}}<text wx:if="{{post.milestoneText}}"> · {{post.milestoneText}}</text></text>
+                    </view>
+                </view>
+
+                <view class="head-divider"></view>
+
+                <view wx:if="{{post.images.length}}" class="keepsake-photos keepsake-photos-{{post.images.length === 1 ? '1' : 'multi'}}">
+                    <image
+                        wx:for="{{post.images}}"
+                        wx:key="path"
+                        class="keepsake-img"
+                        src="{{item.url}}"
+                        mode="aspectFill"
+                        data-src="{{item.url}}"
+                        bindtap="previewPhoto"
+                    />
+                </view>
+
+                <view wx:if="{{!post.images.length}}" class="keepsake-letter" style="background: {{post.moodBg}};">
+                    <text class="quote-mark" style="color: {{post.moodAccent}};">“</text>
+                    <text class="letter-body" user-select>{{post.content || post.moodPrompt}}</text>
+                </view>
+                <view wx:else class="keepsake-text-wrap">
+                    <view wx:if="{{post.petName}}" class="keepsake-pet-title">{{post.petName}}<text wx:if="{{post.petBreed}}"> · {{post.petBreed}}</text></view>
+                    <text wx:if="{{post.content}}" class="keepsake-body" user-select>{{post.content}}</text>
+                </view>
+
+                <view class="between keepsake-footer">
+                    <view class="row footer-brand">
+                        <image class="footer-paw" src="/assets/icons/paw.svg" mode="aspectFit" />
+                        <text class="tiny muted">邻宠到家 · 毛孩子时光册</text>
+                    </view>
+                    <text class="tiny muted">{{post.author.name}}</text>
+                </view>
+            </view>
+        </view>
+
+        <view class="quiet-hint">这是一张安静的时光纪念卡，不设评论区，仅留给温柔的陪伴</view>
+
+        <view class="detail-actions">
+            <button class="btn-ghost action-btn" bindtap="toggleHug">
+                {{post.huggedByMe ? '已送抱抱' : '送一个抱抱'}}{{post.hugCount > 0 ? (' · ' + post.hugCount) : ''}}
+            </button>
+            <button class="btn-primary action-btn" bindtap="goGallery">记录我的毛孩子</button>
+        </view>
+    </block>
+</view>

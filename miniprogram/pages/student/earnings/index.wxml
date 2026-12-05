@@ -1,52 +1,102 @@
-<nav-bar title="收益中心" right-text="对账" bind:right="contactFinance" />
+<nav-bar title="收益与提现" right-text="规则" bind:right="contactFinance" />
 
 <view class="page earnings-page">
-    <view wx:if="{{loading}}" class="loading-wrap">正在核对收益…</view>
+    <view wx:if="{{loading}}" class="loading-wrap">正在核对托管收益…</view>
 
     <block wx:else>
         <view class="earning-hero">
-            <view class="earning-kicker">累计预计收入（元）</view>
-            <view class="earning-total">¥{{totalText}}</view>
-            <view class="earning-row">
+            <view class="between earning-hero-top">
+                <view class="row earning-kicker">
+                    <image class="kicker-icon" src="/assets/icons/lock.svg" mode="aspectFit" />
+                    <text>可提现余额（元）</text>
+                </view>
+                <text class="tiny muted tabular">累计净收益 ¥{{totalText}} · {{completedOrders}} 单</text>
+            </view>
+
+            <view class="between earning-amount-row">
+                <view class="earning-total tabular">¥{{availableText}}</view>
+                <button
+                    class="withdraw-btn {{!canWithdraw ? 'withdraw-btn-disabled' : ''}}"
+                    loading="{{submitting}}"
+                    disabled="{{submitting}}"
+                    bindtap="requestWithdraw"
+                >申请提现</button>
+            </view>
+
+            <view class="tiny withdraw-hint">{{withdrawHint}}</view>
+
+            <view class="earning-grid">
                 <view class="earning-box">
-                    <view class="earning-box-value">¥{{availableText}}</view>
-                    <view class="earning-box-label">已结算</view>
+                    <view class="earning-box-value tabular">¥{{pendingText}}</view>
+                    <view class="earning-box-label">服务/待验收</view>
                 </view>
                 <view class="earning-box">
-                    <view class="earning-box-value">¥{{pendingText}}</view>
-                    <view class="earning-box-label">待结算</view>
+                    <view class="earning-box-value earning-box-amber tabular">¥{{coolingText}}</view>
+                    <view class="earning-box-label">24h 冷静期</view>
                 </view>
                 <view class="earning-box">
-                    <view class="earning-box-value">{{completedOrders}}</view>
-                    <view class="earning-box-label">完成订单</view>
+                    <view class="earning-box-value earning-box-brand tabular">¥{{withdrawingText}}</view>
+                    <view class="earning-box-label">提现打款中</view>
+                </view>
+                <view class="earning-box">
+                    <view class="earning-box-value tabular">¥{{withdrawnText}}</view>
+                    <view class="earning-box-label">已到账零钱</view>
                 </view>
             </view>
         </view>
 
-        <view class="settlement-tip">ⓘ 平台服务费按成交价 10% 计算；最终结算以订单与对账结果为准。</view>
+        <view class="card policy-card">
+            <view class="between policy-head">
+                <text class="bold policy-title">提现与结算规则</text>
+                <text class="policy-quota tabular">本周剩余 {{policy.weeklyLeft}}/{{policy.weeklyFreeLimit}} 次</text>
+            </view>
+            <view class="policy-list">
+                <view class="policy-item">• <text class="bold">T+1 冷静期解冻</text>：主人确认验收（或 24h 自动确认）后，经 {{policy.coolingHours || 24}} 小时售后冷静期无争议自动转入可提现余额。</view>
+                <view class="policy-item">• <text class="bold">提现节奏</text>：满 ¥{{policy.minAmountText}} 随时可提（每周限 {{policy.weeklyFreeLimit}} 次，单日上限 ¥{{policy.maxDailyText}}），每周二 10:00 也会统一批结处理。</view>
+                <view class="policy-item">• <text class="bold">到账渠道</text>：{{policy.arrivalText}}。早鸟前 10 单 0 佣金，熟人直约复购佣金低至 8%。</view>
+            </view>
+        </view>
+
+        <view wx:if="{{withdrawals.length}}" class="section">
+            <view class="section-head">
+                <text class="section-title">提现记录</text>
+                <text class="tiny muted">共 {{withdrawals.length}} 笔</text>
+            </view>
+            <view class="record-list">
+                <view class="card wd-card" wx:for="{{withdrawals}}" wx:key="id">
+                    <view class="between wd-head">
+                        <view>
+                            <view class="bold tabular">提现 ¥{{item.amountText}} → 微信零钱</view>
+                            <view class="tiny muted tabular">{{item.timeText}} · 含 {{item.orderCount}} 笔订单 · 0 手续费</view>
+                        </view>
+                        <text class="status-pill {{item.statusClass}}">{{item.statusText}}</text>
+                    </view>
+                    <view wx:if="{{item.note}}" class="tiny muted wd-note">{{item.note}}</view>
+                </view>
+            </view>
+        </view>
 
         <view class="section">
-            <view class="section-head"><text class="section-title">收益明细</text><text class="tiny muted">按服务日期</text></view>
+            <view class="section-head"><text class="section-title">托管账单明细</text><text class="tiny muted">按服务日期</text></view>
             <view wx:if="{{records.length}}" class="record-list">
                 <view class="card record-card" wx:for="{{records}}" wx:key="orderId">
                     <view class="between record-head">
                         <view>
                             <view class="bold">{{item.petName}} 上门照护</view>
-                            <view class="tiny muted">{{item.serviceDate}} {{item.timeWindow}}</view>
+                            <view class="tiny muted tabular">{{item.serviceDate}} {{item.timeWindow}}</view>
                         </view>
                         <text class="status-pill status-secondary">{{item.statusText}}</text>
                     </view>
                     <view class="record-money">
-                        <view class="money-cell"><text class="tiny muted">成交价</text><text>¥{{item.amountText}}</text></view>
-                        <view class="money-cell"><text class="tiny muted">服务费</text><text>− ¥{{item.feeText}}</text></view>
-                        <view class="money-cell money-cell-main"><text class="tiny muted">预计实收</text><text class="receive">¥{{item.studentText}}</text></view>
+                        <view class="money-cell"><text class="tiny muted">主人实付</text><text class="tabular">¥{{item.amountText}}</text></view>
+                        <view class="money-cell"><text class="tiny muted">双边服务费</text><text class="tabular">− ¥{{item.feeText}}</text></view>
+                        <view class="money-cell money-cell-main"><text class="tiny muted">预计到手</text><text class="receive tabular">¥{{item.studentText}}</text></view>
                     </view>
                 </view>
             </view>
-            <view wx:else class="empty-state">
-                <view class="empty-emoji">¥</view>
-                <view class="bold">暂无收益记录</view>
-                <view class="tiny muted empty-desc">完成首单并验收后，收益会显示在这里</view>
+            <view wx:else class="card empty-state">
+                <view class="bold">暂无托管收益记录</view>
+                <view class="small muted empty-desc">完成首单并经主人验收与 24h 冷静期后，可在此一键提现到微信零钱</view>
                 <button class="btn-primary task-button" bindtap="goTasks">查看我的任务</button>
             </view>
         </view>

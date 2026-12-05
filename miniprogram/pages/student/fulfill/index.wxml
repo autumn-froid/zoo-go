@@ -5,64 +5,208 @@
 
     <block wx:elif="{{task}}">
         <view class="fulfill-hero">
-            <view class="between">
-                <view>
-                    <view class="fulfill-kicker">今日服务</view>
-                    <view class="fulfill-title">{{task.pet.name}} 的上门照护</view>
+            <view class="between fulfill-head">
+                <view class="grow">
+                    <view class="fulfill-kicker">{{task.categoryLabel}} · {{task.visitDaysText}}</view>
+                    <view class="fulfill-title">{{task.pet.name}} 的照护任务</view>
                 </view>
                 <text class="status-pill {{task.statusClass}}">{{task.statusText}}</text>
             </view>
-            <view class="fulfill-time">◷ {{task.serviceDateText}} {{task.timeWindow}}</view>
-            <view class="fulfill-address">⌖ {{task.addressDetail || task.addressMasked}}</view>
+
+            <view class="fulfill-meta-box">
+                <view class="row fulfill-meta-line tabular">
+                    <image class="meta-icon" src="/assets/icons/clock.svg" mode="aspectFit" />
+                    <text>{{task.serviceDateText}} {{task.timeWindow}}</text>
+                </view>
+                <view class="row fulfill-meta-line">
+                    <image class="meta-icon" src="/assets/icons/pin.svg" mode="aspectFit" />
+                    <text class="grow">{{task.addressDetail || task.addressMasked}}</text>
+                </view>
+            </view>
+
             <view class="fulfill-actions">
-                <view class="hero-action" bindtap="callOwner">☎ 联系主人</view>
-                <view class="hero-action" bindtap="reportIssue">⚑ 上报异常</view>
+                <view class="hero-action hero-action-chat" hover-class="tap-press" bindtap="openChat">
+                    <image class="action-icon" src="/assets/icons/chat.svg" mode="aspectFit" />
+                    <text>站内联系主人</text>
+                </view>
+                <view class="hero-action hero-action-warn" hover-class="tap-press" bindtap="openDisputeSheet">
+                    <image class="action-icon" src="/assets/icons/alert.svg" mode="aspectFit" />
+                    <text>上报异常</text>
+                </view>
             </view>
         </view>
 
-        <view class="card checklist-card">
-            <view class="between">
-                <text class="form-label checklist-title">照护清单</text>
-                <text class="tiny muted">{{task.checklist.length}} 项</text>
+        <!-- 实时服务停留计时器（服务中可见） -->
+        <view wx:if="{{task.status === 'IN_SERVICE'}}" class="card timer-card">
+            <view class="between timer-head">
+                <view class="row timer-title-row">
+                    <image class="timer-icon" src="/assets/icons/clock.svg" mode="aspectFit" />
+                    <text class="bold timer-label">现场服务计时</text>
+                </view>
+                <text class="timer-badge {{canSubmitLeave ? 'timer-badge-ready' : ''}}">
+                    {{canSubmitLeave ? '已满最低时长 · 可离场' : '还需停留 ' + remainClockText}}
+                </text>
             </view>
-            <view class="check-row" wx:for="{{task.checklist}}" wx:key="*this">
-                <view class="check-circle">✓</view>
-                <text>{{item}}</text>
+            <view class="between timer-clock-row">
+                <text class="timer-clock tabular">{{elapsedClockText}}</text>
+                <text class="tiny muted tabular">最低停留要求 {{minDurationClockText}}（{{minDurationMinutes}} 分钟）</text>
+            </view>
+            <view class="timer-track">
+                <view class="timer-fill {{canSubmitLeave ? 'timer-fill-ready' : ''}}" style="width: {{timerPercent}}%;"></view>
+            </view>
+            <view class="tiny muted timer-note" wx:if="{{task.fulfillment && task.fulfillment.arrivedTimeText}}">
+                已于 {{task.fulfillment.arrivedTimeText}} 到门签到（距地址 {{task.fulfillment.arriveDistanceText}}）· 服务端锁定计时防作弊
+            </view>
+        </view>
+
+        <!-- 照护清单（服务中实时勾选并同步后端） -->
+        <view class="card checklist-card">
+            <view class="between checklist-head">
+                <text class="form-label no-mb">照护清单</text>
+                <text class="tiny muted tabular">
+                    已核对 {{checkedCount}} / {{checklistItems.length}}{{checklistSyncing ? ' · 同步中' : ''}}
+                </text>
+            </view>
+            <view
+                class="check-row"
+                wx:for="{{checklistItems}}"
+                wx:key="label"
+                data-index="{{index}}"
+                bindtap="toggleCheckItem"
+            >
+                <view class="check-circle {{item.done ? 'check-circle-done' : ''}}">{{item.done ? '✓' : ''}}</view>
+                <text class="check-label {{item.done ? 'check-label-done' : ''}}">{{item.label}}</text>
             </view>
             <view wx:if="{{task.note}}" class="owner-note">主人备注：{{task.note}}</view>
         </view>
 
+        <!-- 阶段 1：已到达门口签到（强制 500m GPS + 仅相机现拍到门照） -->
         <view wx:if="{{task.status === 'BOOKED'}}" class="section">
+            <view class="section-head">
+                <text class="section-title">第 1 步 · 到门拍照签到</text>
+                <text class="camera-only-pill">仅相机现拍 · 防老图</text>
+            </view>
             <view class="card checkin-card">
-                <view class="checkin-icon">⌖</view>
-                <view class="checkin-title">到达服务地址后请先签到</view>
-                <view class="tiny muted checkin-desc">签到时间与任务时段会进入履约记录，异常情况请先联系主人。</view>
-                <button class="btn-primary checkin-button" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="checkIn">到场签到</button>
+                <view class="checkin-title">到达服务地址 500 米内现拍到门照</view>
+                <view class="small muted checkin-desc">请拍摄单元门或家门外观（避开门锁密码），系统将核验现场 GPS 并开启 {{minDurationMinutes}} 分钟最低停留计时。</view>
+
+                <view class="single-shot-wrap">
+                    <view wx:if="{{arrivePhoto}}" class="single-shot-preview">
+                        <image class="single-shot-img" src="{{arrivePhoto.src}}" mode="aspectFill" bindtap="previewArrivePhoto" />
+                        <view class="remove-photo" catchtap="removeArrivePhoto">×</view>
+                        <view class="shot-tag">到门实拍</view>
+                    </view>
+                    <view wx:else class="single-shot-add" hover-class="tap-press" bindtap="chooseArrivePhoto">
+                        <image class="add-photo-icon" src="/assets/icons/camera.svg" mode="aspectFit" />
+                        <text class="add-photo-label">相机现拍到门照（1 张）</text>
+                        <text class="tiny muted">禁止从相册选取旧图</text>
+                    </view>
+                </view>
+
+                <button class="btn-primary checkin-button" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="checkIn">核验定位并到门签到</button>
             </view>
         </view>
 
+        <!-- 阶段 2 & 3：过程实拍 + 离场关门确认照 + 离场 GPS 提交 -->
         <view wx:if="{{task.status === 'IN_SERVICE'}}" class="section">
-            <view class="section-head"><text class="section-title">上传服务凭证</text><text class="tiny muted">至少 2 张</text></view>
+            <view class="section-head">
+                <text class="section-title">第 2 步 · 服务过程实拍</text>
+                <text class="camera-only-pill">仅相机现拍 · 至少 2 张</text>
+            </view>
             <view class="card evidence-upload">
                 <view class="photo-grid">
                     <view class="photo-cell" wx:for="{{photos}}" wx:key="path">
                         <image class="upload-photo" src="{{item.src}}" mode="aspectFill" data-src="{{item.src}}" bindtap="previewPhoto" />
                         <view class="remove-photo" data-index="{{index}}" catchtap="removePhoto">×</view>
                     </view>
-                    <view wx:if="{{photos.length < 4}}" class="add-photo" bindtap="choosePhotos">
-                        <text class="add-photo-plus">＋</text>
-                        <text class="tiny muted">拍照 / 相册</text>
+                    <view wx:if="{{photos.length < 6}}" class="add-photo" hover-class="tap-press" bindtap="choosePhotos">
+                        <image class="add-photo-icon" src="/assets/icons/camera.svg" mode="aspectFit" />
+                        <text class="tiny add-photo-label">相机现拍（{{photos.length}}/6）</text>
                     </view>
                 </view>
-                <view class="tiny muted upload-tip">照片请避开他人面部、证件、门锁密码等敏感信息。</view>
-                <button class="btn-primary complete-button" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="complete">完成清单并提交完工</button>
+                <view class="tiny muted upload-tip">拍摄宠物互动、添粮换水、铲屎清洁等实时画面；请避开他人面部、证件与密码。</view>
+            </view>
+
+            <view class="section-head leave-section-head">
+                <text class="section-title">第 3 步 · 离场关门确认照</text>
+                <text class="camera-only-pill">必填 1 张</text>
+            </view>
+            <view class="card evidence-upload">
+                <view class="single-shot-wrap no-mt">
+                    <view wx:if="{{leavePhoto}}" class="single-shot-preview">
+                        <image class="single-shot-img" src="{{leavePhoto.src}}" mode="aspectFill" bindtap="previewLeavePhoto" />
+                        <view class="remove-photo" catchtap="removeLeavePhoto">×</view>
+                        <view class="shot-tag shot-tag-sage">关门反锁照</view>
+                    </view>
+                    <view wx:else class="single-shot-add single-shot-add-sage" hover-class="tap-press" bindtap="chooseLeavePhoto">
+                        <image class="add-photo-icon" src="/assets/icons/shield.svg" mode="aspectFit" />
+                        <text class="add-photo-label">相机现拍关门/反锁确认照</text>
+                        <text class="tiny muted">确认宠物在室内且房门已安全关闭</text>
+                    </view>
+                </view>
+                <button
+                    class="btn-primary complete-button {{!canSubmitLeave ? 'complete-button-locked' : ''}}"
+                    loading="{{actionLoading}}"
+                    disabled="{{actionLoading}}"
+                    bindtap="complete"
+                >
+                    {{canSubmitLeave ? '核验离场定位并提交完工' : '停留计时中（还需 ' + remainClockText + '）'}}
+                </button>
             </view>
         </view>
 
-        <view wx:if="{{task.status === 'PENDING_CONFIRM' || task.status === 'COMPLETED'}}" class="section">
-            <view class="section-head"><text class="section-title">已提交的凭证</text><text class="tiny muted">{{task.photos.length}} 张</text></view>
-            <view class="card">
-                <view class="photo-grid">
+        <!-- 阶段 4：已提交的 3 阶段可信履约凭证 -->
+        <view wx:if="{{task.status === 'PENDING_CONFIRM' || task.status === 'COMPLETED' || task.status === 'SETTLED'}}" class="section">
+            <view class="section-head">
+                <text class="section-title">已提交的可信履约报告</text>
+                <text class="tiny muted tabular" wx:if="{{task.fulfillment}}">停留 {{task.fulfillment.durationText}}</text>
+            </view>
+            <view class="card proof-summary-card">
+                <view class="proof-metrics" wx:if="{{task.fulfillment}}">
+                    <view class="proof-metric">
+                        <text class="tiny muted">到门签到</text>
+                        <text class="bold tabular">{{task.fulfillment.arrivedTimeText || '已签到'}}</text>
+                        <text class="tiny muted">{{task.fulfillment.arriveDistanceText}}</text>
+                    </view>
+                    <view class="proof-metric">
+                        <text class="tiny muted">实际停留</text>
+                        <text class="bold tabular">{{task.fulfillment.durationText}}</text>
+                        <text class="tiny muted">≥ {{task.fulfillment.minDurationMinutes}} 分钟</text>
+                    </view>
+                    <view class="proof-metric">
+                        <text class="tiny muted">离场确认</text>
+                        <text class="bold tabular">{{task.fulfillment.leftTimeText || '已离场'}}</text>
+                        <text class="tiny muted">{{task.fulfillment.leaveDistanceText}}</text>
+                    </view>
+                </view>
+
+                <view class="proof-pair" wx:if="{{task.fulfillment && (task.fulfillment.arrivePhotoUrl || task.fulfillment.leavePhotoUrl)}}">
+                    <view class="proof-pair-item" wx:if="{{task.fulfillment.arrivePhotoUrl}}">
+                        <image
+                            class="upload-photo"
+                            src="{{task.fulfillment.arrivePhotoUrl}}"
+                            mode="aspectFill"
+                            data-src="{{task.fulfillment.arrivePhotoUrl}}"
+                            bindtap="previewProof"
+                            binderror="onEvidenceImageError"
+                        />
+                        <view class="shot-tag">到门照</view>
+                    </view>
+                    <view class="proof-pair-item" wx:if="{{task.fulfillment.leavePhotoUrl}}">
+                        <image
+                            class="upload-photo"
+                            src="{{task.fulfillment.leavePhotoUrl}}"
+                            mode="aspectFill"
+                            data-src="{{task.fulfillment.leavePhotoUrl}}"
+                            bindtap="previewProof"
+                            binderror="onEvidenceImageError"
+                        />
+                        <view class="shot-tag shot-tag-sage">关门离场照</view>
+                    </view>
+                </view>
+
+                <view class="tiny muted proof-sublabel" wx:if="{{evidence.length}}">过程实拍（{{evidence.length}} 张）</view>
+                <view class="photo-grid" wx:if="{{evidence.length}}">
                     <image
                         wx:for="{{evidence}}"
                         wx:key="path"
@@ -70,17 +214,63 @@
                         src="{{item.url}}"
                         mode="aspectFill"
                         data-src="{{item.url}}"
-                        bindtap="previewEvidence"
+                        bindtap="previewProof"
                         binderror="onEvidenceImageError"
                     />
                 </view>
-                <view class="waiting-box">
-                    <view class="waiting-title">{{task.status === 'COMPLETED' ? '主人已验收完成' : '等待主人验收'}}</view>
-                    <view class="tiny muted">完成后收益将进入已结算金额。</view>
+                <view class="waiting-box {{task.isDone ? 'waiting-box-done' : ''}}">
+                    <view class="waiting-title">{{task.isDone ? '订单已验收完成' : '等待主人验收（24 小时无争议自动确认）'}}</view>
+                    <view class="tiny muted">验收通过后，托管资金将解锁并进入你的可结算收益。</view>
                 </view>
             </view>
         </view>
 
-        <view class="tip-card">证据留存说明：签到、清单与照片仅用于订单履约、售后与争议处理，平台按最小必要原则限权访问。</view>
+        <view class="tip-card">可信履约保障：到门 GPS + 相机现拍到门照 → 最低停留计时与清单留痕 → 离场 GPS + 关门反锁照，全链路时间戳由服务端锁定。</view>
     </block>
+</view>
+
+<!-- 站内联系主人 Sheet -->
+<view wx:if="{{showChat}}" class="sheet-mask" bindtap="closeChat">
+    <view class="sheet chat-sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">站内联系主人</text>
+            <view class="sheet-close" bindtap="closeChat">×</view>
+        </view>
+        <view class="tiny muted chat-tip">沟通记录将随订单留痕，保护双方隐私与履约安全。</view>
+        <scroll-view class="chat-list" scroll-y>
+            <view wx:if="{{!messages.length}}" class="empty">暂无消息，可在此与主人确认进门方式与照护细节</view>
+            <view wx:for="{{messages}}" wx:key="id" class="chat-item {{item.senderRole === 'SITTER' ? 'chat-mine' : ''}}">
+                <view class="tiny muted chat-meta">{{item.senderName}}</view>
+                <view class="chat-bubble {{item.senderRole === 'SITTER' ? 'chat-bubble-mine' : ''}}">{{item.content}}</view>
+            </view>
+        </scroll-view>
+        <view class="chat-composer">
+            <input class="input chat-input" value="{{chatDraft}}" bindinput="onChatInput" placeholder="输入沟通内容…" confirm-type="send" bindconfirm="sendChat" />
+            <button class="btn-primary chat-send" loading="{{chatSending}}" disabled="{{chatSending}}" bindtap="sendChat">发送</button>
+        </view>
+    </view>
+</view>
+
+<!-- 上报异常 Sheet -->
+<view wx:if="{{showDispute}}" class="sheet-mask" bindtap="closeDisputeSheet">
+    <view class="sheet" catchtap="noop">
+        <view class="sheet-grabber"></view>
+        <view class="sheet-head">
+            <text class="sheet-title">上报履约异常</text>
+            <view class="sheet-close" bindtap="closeDisputeSheet">×</view>
+        </view>
+        <view class="small muted sheet-intro">如遇无法开门、宠物应激/攻击或受伤等紧急情况，请立即停止高风险操作并上报，平台客服将第一时间介入。</view>
+        <view class="chips dispute-chips">
+            <view
+                wx:for="{{disputeCategories}}"
+                wx:key="value"
+                class="chip {{disputeCategory === item.value ? 'chip-sitter-active' : ''}}"
+                data-value="{{item.value}}"
+                bindtap="selectDisputeCategory"
+            >{{item.label}}</view>
+        </view>
+        <textarea class="textarea" maxlength="500" value="{{disputeDesc}}" bindinput="onDisputeInput" placeholder="请描述现场情况与处理进展" />
+        <button class="btn-danger sheet-submit" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="submitDispute">确认上报异常</button>
+    </view>
 </view>

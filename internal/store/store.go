@@ -23,24 +23,37 @@ import (
 )
 
 const (
-	feeRateBasisPoints = int64(1000)
+	feeRateBasisPoints = int64(1500)
 	budgetMinFen       = int64(3000)
-	budgetMaxFen       = int64(20000)
+	budgetMaxFen       = int64(200000)
 	minBidFen          = int64(2000)
 	paymentTimeout     = 10 * time.Minute
 	sessionTTL         = 30 * 24 * time.Hour
+	maxWalkDogWeightKG        = 15.0
+	maxVisitDays              = 7
+	defaultMinFeedingDuration    = 20 * time.Minute
+	defaultWithdrawalMinFen      = int64(5000)   // ¥50 起提
+	defaultWithdrawalMaxDailyFen = int64(500000) // 单日上限 ¥5,000
+	defaultWithdrawalWeeklyLimit = 2             // 每周 2 次免费提现
 )
 
 var (
-	serviceTypes = []string{"喂食", "换水", "清理猫砂", "清理生活区", "拍照反馈"}
-	timeWindows  = []string{"09:00-10:00", "12:00-13:00", "15:00-16:00", "18:00-19:00", "20:00-21:00"}
+	serviceTypes        = []string{"喂食", "换水", "清理猫砂", "清理生活区", "拍照反馈"}
+	walkingServiceTypes = []string{"牵绳遛狗", "饮水补给", "排便清理", "拍照反馈"}
+	timeWindows         = []string{"09:00-10:00", "12:00-13:00", "15:00-16:00", "18:00-19:00", "20:00-21:00"}
 )
 
 type Store struct {
-	db         *sql.DB
-	path       string
-	moderation moderation.Policy
-	pii        *security.Cipher
+	db                    *sql.DB
+	path                  string
+	moderation            moderation.Policy
+	pii                   *security.Cipher
+	strictFulfillment     bool
+	minFeedingDuration    time.Duration
+	withdrawalCooling     time.Duration
+	withdrawalMinFen      int64
+	withdrawalMaxDailyFen int64
+	withdrawalWeeklyLimit int
 }
 
 type Options struct {
@@ -64,6 +77,12 @@ type dbUser struct {
 	ServiceLatitude       float64
 	ServiceLongitude      float64
 	LocationUpdatedAt     string
+	Intro                 string
+	EarlyBird             bool
+	EarlyBirdQuota        int
+	EarlyBirdUsed         int
+	AcceptedCategories    []string
+	MaxDogWeightKG        float64
 }
 
 func New(path string) (*Store, error) {
@@ -103,7 +122,14 @@ func NewWithOptions(path string, options Options) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
-	store := &Store{db: db, path: path, moderation: moderation.DefaultPolicy(), pii: options.PII}
+	store := &Store{
+		db:                 db,
+		path:               path,
+		moderation:         moderation.DefaultPolicy(),
+		pii:                options.PII,
+		strictFulfillment:  false,
+		minFeedingDuration: defaultMinFeedingDuration,
+	}
 	if err := store.migrateStudentVerificationSchema(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate student verification: %w", err)
@@ -120,6 +146,10 @@ func NewWithOptions(path string, options Options) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate location schema: %w", err)
 	}
+	if err := store.migrateMarketplaceV2Schema(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate marketplace v2 schema: %w", err)
+	}
 	if err := store.migratePIIData(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate PII data: %w", err)
@@ -127,6 +157,10 @@ func NewWithOptions(path string, options Options) (*Store, error) {
 	if err := store.seedAgreementVersions(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("seed agreement versions: %w", err)
+	}
+	if err := store.seedFeeRules(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("seed fee rules: %w", err)
 	}
 	if err := store.migrateOrdersTaskUniqueness(); err != nil {
 		db.Close()
@@ -160,7 +194,7 @@ func (s *Store) ensureActiveOrderIndex() error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if definition != "" && !strings.Contains(definition, "'REFUNDING'") && strings.Contains(definition, "'PENDING_CONFIRM'") {
+	if definition != "" && !strings.Contains(definition, "'REFUNDING'") && strings.Contains(definition, "'PENDING_CONFIRM'") && strings.Contains(definition, "'DISPUTED'") {
 		return nil
 	}
 	if _, err := s.db.Exec(`DROP INDEX IF EXISTS ux_orders_active_task`); err != nil {
@@ -168,7 +202,7 @@ func (s *Store) ensureActiveOrderIndex() error {
 	}
 	_, err = s.db.Exec(`
 		CREATE UNIQUE INDEX ux_orders_active_task
-		ON orders(task_id) WHERE status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM')
+		ON orders(task_id) WHERE status IN ('UNPAID', 'PAID', 'IN_SERVICE', 'PENDING_CONFIRM', 'DISPUTED')
 	`)
 	return err
 }
@@ -238,27 +272,57 @@ func decodeStrings(value string) []string {
 	return out
 }
 
+const userSelectColumns = `
+	id, open_id, name, avatar, phone_mask, owner_verified, student_verified,
+	student_status, school, verification_expires_at, rating, done_count, service_radius_km,
+	service_latitude, service_longitude, location_updated_at,
+	intro, early_bird, early_bird_quota, early_bird_used, accepted_categories_json, max_dog_weight_kg
+`
+
 func scanUser(scanner interface{ Scan(...any) error }) (dbUser, error) {
 	var user dbUser
-	var ownerVerified, studentVerified int
+	var ownerVerified, studentVerified, earlyBird int
+	var acceptedCategoriesJSON string
 	err := scanner.Scan(
 		&user.ID, &user.OpenID, &user.Name, &user.Avatar, &user.PhoneMask,
 		&ownerVerified, &studentVerified, &user.StudentStatus, &user.School,
 		&user.VerificationExpiresAt, &user.Rating, &user.DoneCount, &user.ServiceRadiusKM,
 		&user.ServiceLatitude, &user.ServiceLongitude, &user.LocationUpdatedAt,
+		&user.Intro, &earlyBird, &user.EarlyBirdQuota, &user.EarlyBirdUsed,
+		&acceptedCategoriesJSON, &user.MaxDogWeightKG,
 	)
 	user.OwnerVerified = ownerVerified == 1
 	user.StudentVerified = studentVerified == 1
+	user.EarlyBird = earlyBird == 1
+	user.AcceptedCategories = decodeStrings(acceptedCategoriesJSON)
+	if len(user.AcceptedCategories) == 0 {
+		user.AcceptedCategories = []string{domain.ServiceCategoryFeeding, domain.ServiceCategoryWalking}
+	}
+	if user.MaxDogWeightKG <= 0 {
+		user.MaxDogWeightKG = maxWalkDogWeightKG
+	}
 	return user, err
 }
 
+func computeSitterBadges(user dbUser, now time.Time) []string {
+	badges := []string{}
+	if user.OwnerVerified {
+		badges = append(badges, domain.BadgeIdentityVerified)
+	}
+	if studentVerificationActive(user, now) {
+		badges = append(badges, domain.BadgeCollegeVerified)
+	}
+	if user.EarlyBird && user.EarlyBirdUsed < user.EarlyBirdQuota {
+		badges = append(badges, domain.BadgeEarlyBird)
+	}
+	if user.DoneCount >= 20 && user.Rating >= 4.8 {
+		badges = append(badges, domain.BadgeGoldSitter)
+	}
+	return badges
+}
+
 func (s *Store) userByID(userID string) (dbUser, error) {
-	row := s.db.QueryRow(`
-		SELECT id, open_id, name, avatar, phone_mask, owner_verified, student_verified,
-		       student_status, school, verification_expires_at, rating, done_count, service_radius_km,
-		       service_latitude, service_longitude, location_updated_at
-		FROM users WHERE id = ?
-	`, userID)
+	row := s.db.QueryRow(`SELECT `+userSelectColumns+` FROM users WHERE id = ?`, userID)
 	user, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dbUser{}, notFound("用户不存在")
@@ -298,6 +362,9 @@ func (s *Store) profileFromUser(user dbUser) (domain.Profile, error) {
 		StudentVerified: user.StudentVerified, StudentStatus: user.StudentStatus,
 		School: user.School, Rating: user.Rating, DoneCount: user.DoneCount,
 		ServiceRadiusKM: user.ServiceRadiusKM,
+		Intro: user.Intro, EarlyBird: user.EarlyBird,
+		EarlyBirdQuota: user.EarlyBirdQuota, EarlyBirdUsed: user.EarlyBirdUsed,
+		Badges: computeSitterBadges(user, time.Now()),
 	}, nil
 }
 
@@ -350,16 +417,27 @@ func (s *Store) StudentProfileAt(studentID string, now time.Time) (domain.Studen
 	if err != nil {
 		return domain.Student{}, err
 	}
-	verification := "待提交学籍认证"
+	verification := "实名认证可接单"
+	if !user.OwnerVerified {
+		verification = "待实名认证"
+	}
 	switch user.StudentStatus {
 	case domain.StudentPending:
-		verification = "学籍审核中"
+		verification = "高校徽章审核中"
 	case domain.StudentVerified:
-		verification = "姓名+在校学籍核验"
+		if studentVerificationActive(user, now) {
+			verification = "实名+高校学籍徽章"
+		} else {
+			verification = "实名核验（高校徽章已过期）"
+		}
 	case domain.StudentRejected:
-		verification = "学籍认证未通过"
+		if user.OwnerVerified {
+			verification = "实名核验（高校徽章未通过）"
+		}
 	case domain.StudentExpired:
-		verification = "学籍认证已过期"
+		if user.OwnerVerified {
+			verification = "实名核验（高校徽章已过期）"
+		}
 	}
 	var reviewNote string
 	err = s.db.QueryRow(`
@@ -374,12 +452,19 @@ func (s *Store) StudentProfileAt(studentID string, now time.Time) (domain.Studen
 		parsed := parseTimestamp(user.VerificationExpiresAt)
 		expiresAt = &parsed
 	}
+	earlyBirdRemaining := 0
+	if user.EarlyBird && user.EarlyBirdQuota > user.EarlyBirdUsed {
+		earlyBirdRemaining = user.EarlyBirdQuota - user.EarlyBirdUsed
+	}
 	return domain.Student{
 		ID: user.ID, Name: user.Name, Avatar: user.Avatar, Rating: user.Rating,
-		DoneCount: user.DoneCount, Verified: user.StudentVerified, Verification: verification,
+		DoneCount: user.DoneCount, Intro: user.Intro, Verified: user.StudentVerified, Verification: verification,
 		VerificationStatus: user.StudentStatus, VerificationNote: reviewNote,
 		VerificationExpiresAt: expiresAt, School: user.School, ServiceRadius: user.ServiceRadiusKM,
 		LocationEnabled: geo.Valid(geo.Point{Latitude: user.ServiceLatitude, Longitude: user.ServiceLongitude}),
+		EarlyBird: user.EarlyBird, EarlyBirdRemaining: earlyBirdRemaining,
+		AcceptedCategories: user.AcceptedCategories, MaxDogWeightKG: user.MaxDogWeightKG,
+		Badges: computeSitterBadges(user, now),
 	}, nil
 }
 
@@ -499,12 +584,7 @@ func (s *Store) Login(openID, nickname, avatar, phoneMask string, now time.Time)
 	}
 
 	var user dbUser
-	row := tx.QueryRow(`
-		SELECT id, open_id, name, avatar, phone_mask, owner_verified, student_verified,
-		       student_status, school, verification_expires_at, rating, done_count, service_radius_km,
-		       service_latitude, service_longitude, location_updated_at
-		FROM users WHERE open_id = ?
-	`, openID)
+	row := tx.QueryRow(`SELECT `+userSelectColumns+` FROM users WHERE open_id = ?`, openID)
 	user, err = scanUser(row)
 	isNew := errors.Is(err, sql.ErrNoRows)
 	if isNew {

@@ -1,0 +1,126 @@
+<nav-bar title="为你匹配宠护师" back />
+
+<view class="page page-no-tab match-page">
+    <view wx:if="{{loading}}" class="loading-wrap">正在按距离为你寻找 5 位靠谱宠护师…</view>
+
+    <view wx:elif="{{needAddress}}" class="card need-addr-card">
+        <image class="need-addr-icon" src="/assets/icons/pin.svg" mode="aspectFit" />
+        <view class="bold need-addr-title">先告诉我们毛孩子住在哪儿</view>
+        <view class="small muted need-addr-desc">设置好服务地址后，系统会先在 5km 内匹配，不足时自动扩展至 10km，为你精选 5 位附近宠护师。</view>
+        <button class="btn-primary need-addr-btn" bindtap="goAddressManage">前往「我的」设置地址</button>
+    </view>
+
+    <view wx:elif="{{error}}" class="card need-addr-card">
+        <view class="bold need-addr-title">暂时无法加载匹配结果</view>
+        <view class="small muted need-addr-desc">{{error}}</view>
+        <button class="btn-primary need-addr-btn" bindtap="retry">重新匹配</button>
+    </view>
+
+    <block wx:else>
+        <!-- 匹配范围说明 + 距离梯度标签 -->
+        <view class="match-banner">
+            <view class="between match-banner-top">
+                <view class="row match-origin">
+                    <image class="banner-pin" src="/assets/icons/pin.svg" mode="aspectFit" />
+                    <text class="small bold">{{originName || '当前服务地址'}}</text>
+                </view>
+                <text class="tier-pill {{expandedTo10Km ? 'tier-pill-warm' : 'tier-pill-sage'}}">
+                    {{expandedTo10Km ? '5km → 10km 扩展匹配' : '5km 内优先匹配'}}
+                </text>
+            </view>
+            <view class="tiny muted match-summary">{{matchSummary}}</view>
+        </view>
+
+        <!-- 服务品类轻筛选 -->
+        <view class="chips category-chips">
+            <view class="chip {{category === '' ? 'chip-active' : ''}}" data-value="" bindtap="selectCategory">全部照护</view>
+            <view class="chip {{category === 'FEEDING' ? 'chip-active' : ''}}" data-value="FEEDING" bindtap="selectCategory">上门喂养</view>
+            <view class="chip {{category === 'WALKING' ? 'chip-sitter-active' : ''}}" data-value="WALKING" bindtap="selectCategory">上门遛狗</view>
+        </view>
+
+        <!-- 5 位可选宠护师卡片列表 -->
+        <view wx:if="{{sitters.length}}" class="sitter-list">
+            <view
+                wx:for="{{sitters}}"
+                wx:key="id"
+                class="card nurse-card {{selectedId === item.id ? 'nurse-card-selected' : ''}} {{item.recommended ? 'nurse-card-recommended' : ''}}"
+                hover-class="tap-press"
+                data-id="{{item.id}}"
+                bindtap="selectSitter"
+            >
+                <!-- 系统推荐理由条 -->
+                <view wx:if="{{item.recommended}}" class="recommend-strip">
+                    <view class="row recommend-head">
+                        <image class="recommend-icon" src="/assets/icons/heart.svg" mode="aspectFit" />
+                        <text class="recommend-tag">系统推荐</text>
+                    </view>
+                    <text class="tiny recommend-reason">{{item.recommendReason}}</text>
+                </view>
+
+                <view class="nurse-head">
+                    <image class="avatar nurse-avatar" src="{{item.avatarUrl}}" mode="aspectFill" />
+                    <view class="grow">
+                        <view class="row nurse-name-row">
+                            <text class="nurse-name">{{item.name}}</text>
+                            <text class="tier-chip">{{item.distanceTier === '5km' ? '5km内' : '10km内'}}</text>
+                        </view>
+                        <view class="nurse-badges">
+                            <text class="badge-chip" wx:for="{{item.badgeLabels}}" wx:for-item="b" wx:key="*this">{{b}}</text>
+                        </view>
+                    </view>
+                    <view class="pick-radio {{selectedId === item.id ? 'pick-radio-on' : ''}}">
+                        <text wx:if="{{selectedId === item.id}}">✓</text>
+                    </view>
+                </view>
+
+                <!-- 评分 · 完单量 · 距离三栏核心指标 -->
+                <view class="metric-row">
+                    <view class="metric-cell">
+                        <text class="metric-val metric-val-gold tabular">★ {{item.ratingText}}</text>
+                        <text class="tiny muted">服务评分</text>
+                    </view>
+                    <view class="metric-divider"></view>
+                    <view class="metric-cell">
+                        <text class="metric-val tabular">{{item.doneCount}} 单</text>
+                        <text class="tiny muted">完成订单</text>
+                    </view>
+                    <view class="metric-divider"></view>
+                    <view class="metric-cell">
+                        <text class="metric-val tabular">{{item.distanceText}} km</text>
+                        <text class="tiny muted">距你家</text>
+                    </view>
+                </view>
+
+                <view class="small nurse-intro">{{item.introText}}</view>
+
+                <!-- 真实用户评价摘录 -->
+                <view wx:if="{{item.reviews.length}}" class="review-box">
+                    <view class="tiny muted review-label">主人们这样评价 TA</view>
+                    <view class="review-item" wx:for="{{item.reviews}}" wx:for-item="rev" wx:key="index">
+                        <view class="between review-meta">
+                            <text class="tiny bold">{{rev.reviewerName}}</text>
+                            <text class="tiny review-stars tabular">★ {{rev.stars}}.0 {{rev.dateText}}</text>
+                        </view>
+                        <view class="tiny muted review-text">“{{rev.comment}}”</view>
+                    </view>
+                </view>
+            </view>
+        </view>
+
+        <view wx:else class="card empty-match">
+            <image class="empty-paw" src="/assets/icons/paw.svg" mode="aspectFit" />
+            <view class="bold">附近 10km 内暂未匹配到合适宠护师</view>
+            <view class="small muted empty-desc">你可以切换品类，或直接发布公开预约让周边邻里响应</view>
+            <button class="btn-primary empty-btn" bindtap="goOpenPublish">发布公开预约</button>
+        </view>
+    </block>
+</view>
+
+<!-- 底部最终决策条：由用户拍板选择 -->
+<view wx:if="{{!loading && selectedSitter}}" class="bottom-bar">
+    <view class="bottom-info grow">
+        <view class="small bold">已选择：{{selectedSitter.name}}</view>
+        <view class="tiny muted tabular">★ {{selectedSitter.ratingText}} · 已完单 {{selectedSitter.doneCount}} · 约 {{selectedSitter.distanceText}}km</view>
+    </view>
+    <button class="btn-primary confirm-btn" bindtap="confirmChoice">选 TA 去预约</button>
+</view>
