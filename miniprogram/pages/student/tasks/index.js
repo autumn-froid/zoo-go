@@ -14,9 +14,12 @@ const MY_BID_STATUS_TEXT = {
     ACTIVE: '等待选择',
 }
 
+const DEAL_STATUSES = ['BOOKED', 'IN_SERVICE', 'PENDING_CONFIRM', 'COMPLETED', 'SETTLED']
+
 Page({
     data: {
         loading: true,
+        loadError: false,
         allTasks: [],
         tasks: [],
         filter: 'active',
@@ -32,22 +35,25 @@ Page({
     },
 
     async loadTasks() {
+        this.setData({loading: true, loadError: false})
         try {
             const tasks = await request('/v1/student/tasks')
             const allTasks = (tasks || []).map((task) => {
                 const view = decorateTask(task)
                 const myBidStatus = task.myBid ? task.myBid.status : ''
+                const won = myBidStatus === 'WON'
                 return {
                     ...view,
                     myBidText: task.myBid ? money(task.myBid.priceFen) : '',
                     myBidStatusText: task.myBid ? MY_BID_STATUS_TEXT[myBidStatus] || '等待选择' : '',
-                    won: myBidStatus === 'WON',
+                    won,
+                    wonActive: won && DEAL_STATUSES.includes(task.status),
                 }
             })
-            this.setData({loading: false, allTasks})
+            this.setData({loading: false, loadError: false, allTasks})
             this.applyFilter(this.data.filter, allTasks)
         } catch (error) {
-            this.setData({loading: false})
+            this.setData({loading: false, loadError: true})
             wx.showToast({title: error.message, icon: 'none'})
         }
     },
@@ -73,7 +79,7 @@ Page({
         if (!task) {
             return
         }
-        if (task.won && task.orderId && !['BIDDING', 'PENDING_PAYMENT'].includes(task.status)) {
+        if (task.wonActive && task.orderId) {
             wx.navigateTo({url: `/pages/student/fulfill/index?id=${task.orderId}`})
         } else {
             wx.navigateTo({url: `/pages/student/task/index?id=${task.id}`})

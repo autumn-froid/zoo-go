@@ -517,3 +517,116 @@ func TestRFGStartRefundNonLateStateMismatchConflictsAndRollsBack(t *testing.T) {
 		t.Fatalf("RFG: task after conflict = status=%s order=%s, want BOOKED/rfg-stale-order-ref (rolled back)", status, orderID)
 	}
 }
+
+// RFG tests for the FailRefund terminal-state guard: once a refund is terminal
+// (SUCCESS / REJECTED) a later failure report (e.g. ApproveRefund calling
+// FailRefund after CreateRefund 4xx) must conflict and must not revert the
+// order/task back to PAID/BOOKED.
+
+func RFGAssertFailRefundConflict(t *testing.T, err error) {
+	t.Helper()
+	var appErr *AppError
+	if !errors.As(err, &appErr) || appErr.Code != "STATE_CONFLICT" {
+		t.Fatalf("RFG: FailRefund() error = %v, want STATE_CONFLICT", err)
+	}
+	if appErr.Message != "退款已完成，无法标记失败" {
+		t.Fatalf("RFG: FailRefund() message = %q, want %q", appErr.Message, "退款已完成，无法标记失败")
+	}
+}
+
+func TestRFGFailRefundAfterSuccessIsRejected(t *testing.T) {
+	f, refund, now := RFGNewRequestedNormalRefund(t)
+	RFGStartNormalRefund(t, f, refund, now)
+	if _, err := f.st.ApplyRefundResult(refund.ID, "rfg-wx-refund-terminal-success",
+		domain.RefundSucceeded, refund.AmountFen, now, now.Add(3*time.Minute)); err != nil {
+		t.Fatalf("RFG: ApplyRefundResult(SUCCESS) error = %v", err)
+	}
+	if got := RFGOrderSlotCount(t, f.st, refund.OrderID); got != 0 {
+		t.Fatalf("RFG: student slots after refund success = %d, want 0", got)
+	}
+
+	RFGAssertFailRefundConflict(t, f.st.FailRefund(refund.ID, "RFG 迟到的退款失败", now.Add(4*time.Minute)))
+
+	if got := RFGRefundView(t, f.st, refund.ID).Status; got != domain.RefundSucceeded {
+		t.Fatalf("RFG: refund status after rejected FailRefund = %s, want SUCCESS", got)
+	}
+	if got := RFGOrderView(t, f.st, f.owner.ID, refund.OrderID); got.Status != domain.OrderRefunded {
+		t.Fatalf("RFG: order status after rejected FailRefund = %s, want REFUNDED", got.Status)
+	}
+	if status, orderID := RFGTaskRow(t, f.st, f.task.ID); status != domain.TaskCancelled || orderID != refund.OrderID {
+		t.Fatalf("RFG: task after rejected FailRefund = status=%s order=%s, want CANCELLED/%s", status, orderID, refund.OrderID)
+	}
+	if got := RFGOrderSlotCount(t, f.st, refund.OrderID); got != 0 {
+		t.Fatalf("RFG: student slots after rejected FailRefund = %d, want 0 (never re-reserved)", got)
+	}
+}
+
+func TestRFGFailRefundAfterRejectIsRejected(t *testing.T) {
+	f, refund, now := RFGNewRequestedNormalRefund(t)
+	slotsBefore := RFGOrderSlotCount(t, f.st, refund.OrderID)
+	if err := f.st.RejectRefund(refund.ID, "rfg-admin", now.Add(time.Minute)); err != nil {
+		t.Fatalf("RFG: RejectRefund() error = %v", err)
+	}
+	if got := RFGRefundView(t, f.st, refund.ID).Status; got != domain.RefundRejected {
+		t.Fatalf("RFG: refund status after reject = %s, want REJECTED", got)
+	}
+
+	RFGAssertFailRefundConflict(t, f.st.FailRefund(refund.ID, "RFG 退款失败", now.Add(2*time.Minute)))
+
+	if got := RFGRefundView(t, f.st, refund.ID).Status; got != domain.RefundRejected {
+		t.Fatalf("RFG: refund status after rejected FailRefund = %s, want REJECTED", got)
+	}
+	if got := RFGOrderView(t, f.st, f.owner.ID, refund.OrderID); got.Status != domain.OrderPaid {
+		t.Fatalf("RFG: order status after rejected FailRefund = %s, want PAID (unchanged)", got.Status)
+	}
+	if status, orderID := RFGTaskRow(t, f.st, f.task.ID); status != domain.TaskBooked || orderID != refund.OrderID {
+		t.Fatalf("RFG: task after rejected FailRefund = status=%s order=%s, want BOOKED/%s (unchanged)", status, orderID, refund.OrderID)
+	}
+	if got := RFGOrderSlotCount(t, f.st, refund.OrderID); got != slotsBefore {
+		t.Fatalf("RFG: student slots after rejected FailRefund = %d, want %d (unchanged)", got, slotsBefore)
+	}
+}
+
+func TestRFGFailRefundDuplicateIsIdempotent(t *testing.T) {
+	f, refund, now := RFGNewRequestedNormalRefund(t)
+	RFGStartNormalRefund(t, f, refund, now)
+	if err := f.st.FailRefund(refund.ID, "RFG 退款失败", now.Add(3*time.Minute)); err != nil {
+		t.Fatalf("RFG: first FailRefund() error = %v", err)
+	}
+	if err := f.st.FailRefund(refund.ID, "RFG 退款失败", now.Add(4*time.Minute)); err != nil {
+		t.Fatalf("RFG: duplicate FailRefund() error = %v, want nil", err)
+	}
+	if got := RFGRefundView(t, f.st, refund.ID).Status; got != domain.RefundFailed {
+		t.Fatalf("RFG: refund status after duplicate FailRefund = %s, want FAILED", got)
+	}
+	if status, orderID := RFGTaskRow(t, f.st, f.task.ID); status != domain.TaskBooked || orderID != refund.OrderID {
+		t.Fatalf("RFG: task after duplicate FailRefund = status=%s order=%s, want BOOKED/%s", status, orderID, refund.OrderID)
+	}
+	if got := RFGOrderView(t, f.st, f.owner.ID, refund.OrderID); got.Status != domain.OrderPaid {
+		t.Fatalf("RFG: order status after duplicate FailRefund = %s, want PAID", got.Status)
+	}
+}
+
+func TestRFGStartRefundNonLateHappyPath(t *testing.T) {
+	f, refund, now := RFGNewRequestedNormalRefund(t)
+	slotsBefore := RFGOrderSlotCount(t, f.st, refund.OrderID)
+	started, outTradeNo, err := f.st.StartRefund(refund.ID, "rfg-admin", now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatalf("RFG: StartRefund(non-late) error = %v", err)
+	}
+	if started.Status != domain.RefundProcessing {
+		t.Fatalf("RFG: started refund status = %s, want PROCESSING", started.Status)
+	}
+	if outTradeNo == "" {
+		t.Fatal("RFG: StartRefund() returned empty out_trade_no")
+	}
+	if got := RFGOrderView(t, f.st, f.owner.ID, refund.OrderID); got.Status != domain.OrderRefunding {
+		t.Fatalf("RFG: order status after StartRefund = %s, want REFUNDING", got.Status)
+	}
+	if status, orderID := RFGTaskRow(t, f.st, f.task.ID); status != domain.TaskRefunding || orderID != refund.OrderID {
+		t.Fatalf("RFG: task after StartRefund = status=%s order=%s, want REFUNDING/%s", status, orderID, refund.OrderID)
+	}
+	if got := RFGOrderSlotCount(t, f.st, refund.OrderID); got != slotsBefore {
+		t.Fatalf("RFG: student slots after StartRefund = %d, want %d (released only on success)", got, slotsBefore)
+	}
+}
