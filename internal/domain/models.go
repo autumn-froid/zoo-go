@@ -104,13 +104,6 @@ const (
 	ModeBid    = "bid"
 	ModeFixed  = "fixed"
 	ModeDirect = "direct"
-
-	LeadRoleOwner   = "owner"
-	LeadRoleStudent = "student"
-
-	LeadStatusNew       = "NEW"
-	LeadStatusContacted = "CONTACTED"
-	LeadStatusClosed    = "CLOSED"
 )
 
 type Profile struct {
@@ -1107,25 +1100,4 @@ type CheckInRequest struct {
 type SettleManualRequest struct {
 	ChannelOrderID string `json:"channelOrderId,omitempty"`
 	Note           string `json:"note,omitempty"`
-}
-
-type CreatePilotLeadRequest struct {
-	Role      string `json:"role"`
-	Name      string `json:"name"`
-	Phone     string `json:"phone"`
-	Community string `json:"community"`
-	Note      string `json:"note"`
-	Source    string `json:"source"`
-}
-
-type PilotLead struct {
-	ID        string    `json:"id"`
-	Role      string    `json:"role"`
-	Name      string    `json:"name"`
-	Phone     string    `json:"phone"`
-	Community string    `json:"community"`
-	Note      string    `json:"note"`
-	Source    string    `json:"source"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
 }
