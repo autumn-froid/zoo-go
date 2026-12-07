@@ -17,7 +17,7 @@ homepet.cn {
 	}
 
 	handle {
-		reverse_proxy web:3000
+		respond 404
 	}
 }
 

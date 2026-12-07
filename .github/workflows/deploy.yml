@@ -10,7 +10,6 @@ on:
       - "go.mod"
       - "go.sum"
       - "Dockerfile"
-      - "pet-feeding-web/**"
       - "deploy/**"
       - "docker-compose.yml"
       - ".github/workflows/deploy.yml"
@@ -31,7 +30,6 @@ jobs:
     timeout-minutes: 45
     outputs:
       api_image: ${{ steps.meta.outputs.api_image }}
-      web_image: ${{ steps.meta.outputs.web_image }}
     steps:
       - uses: actions/checkout@v5
 
@@ -51,8 +49,6 @@ jobs:
           {
             echo "api_image=${repo}:${GITHUB_SHA}"
             echo "api_tags=${repo}:${GITHUB_SHA},${repo}:latest"
-            echo "web_image=${repo}/web:${GITHUB_SHA}"
-            echo "web_tags=${repo}/web:${GITHUB_SHA},${repo}/web:latest"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and push API
@@ -63,18 +59,6 @@ jobs:
           tags: ${{ steps.meta.outputs.api_tags }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
-
-      - name: Build and push web
-        uses: docker/build-push-action@v6
-        with:
-          context: ./pet-feeding-web
-          push: true
-          tags: ${{ steps.meta.outputs.web_tags }}
-          build-args: |
-            NEXT_PUBLIC_SITE_URL=https://homepet.cn
-            NEXT_PUBLIC_API_BASE_URL=
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
 
   deploy:
     name: deploy
@@ -123,7 +107,6 @@ jobs:
           WECHAT_APP_ID: ${{ secrets.WECHAT_APP_ID }}
           WECHAT_APP_SECRET: ${{ secrets.WECHAT_APP_SECRET }}
           API_IMAGE: ${{ needs.build-and-push.outputs.api_image }}
-          WEB_IMAGE: ${{ needs.build-and-push.outputs.web_image }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
@@ -131,7 +114,7 @@ jobs:
           port: 22
           # Fail hung SSH / remote docker pulls instead of blocking deploy-production.
           command_timeout: 20m
-          envs: DEPLOY_PATH,GHCR_TOKEN,GHCR_USER,WECHAT_APP_ID,WECHAT_APP_SECRET,API_IMAGE,WEB_IMAGE
+          envs: DEPLOY_PATH,GHCR_TOKEN,GHCR_USER,WECHAT_APP_ID,WECHAT_APP_SECRET,API_IMAGE
           script: |
             set -euo pipefail
             DEPLOY_PATH="${DEPLOY_PATH:-/opt/zoo-go}"
@@ -161,4 +144,4 @@ jobs:
             if [[ -n "${GHCR_TOKEN:-}" ]]; then
               echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GHCR_USER:-$USER}" --password-stdin
             fi
-            ./deploy/deploy.sh "$API_IMAGE" "$WEB_IMAGE"
+            ./deploy/deploy.sh "$API_IMAGE"

@@ -4,7 +4,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="$ROOT_DIR/deploy"
 API_IMAGE="${1:-}"
-WEB_IMAGE="${2:-}"
 
 cd "$DEPLOY_DIR"
 
@@ -64,18 +63,10 @@ upsert_env() {
 if [[ -n "$API_IMAGE" ]]; then
   upsert_env ZOO_IMAGE "$API_IMAGE"
 fi
-if [[ -n "$WEB_IMAGE" ]]; then
-  upsert_env WEB_IMAGE "$WEB_IMAGE"
-fi
 
 # Registry images should be pulled; local tags like zoo-go:local can skip.
-should_pull=false
 zoo_image="$(grep -E '^ZOO_IMAGE=' .env | cut -d= -f2- || true)"
-web_image="$(grep -E '^WEB_IMAGE=' .env | cut -d= -f2- || true)"
-if [[ "$zoo_image" == */* || "$web_image" == */* ]]; then
-  should_pull=true
-fi
-if [[ "$should_pull" == true ]]; then
+if [[ "$zoo_image" == */* ]]; then
   # ghcr.io from China ECS can be flaky; retry a few times before failing.
   pull_ok=false
   for attempt in 1 2 3 4 5; do

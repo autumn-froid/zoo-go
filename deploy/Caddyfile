@@ -1,5 +1,5 @@
 # Temporary: ICP filing not ready — serve over public IP on :80 (no TLS).
-# Access: http://<ECS公网IP>/  http://<ECS公网IP>/v1/healthz  http://<ECS公网IP>/admin/
+# Access: http://<ECS公网IP>/v1/healthz  http://<ECS公网IP>/admin/
 #
 # After 备案 + DNS for homepet.cn, replace this file with Caddyfile.domain
 # (or copy that content here) and redeploy so Caddy can issue HTTPS.
@@ -18,6 +18,6 @@
 	}
 
 	handle {
-		reverse_proxy web:3000
+		respond 404
 	}
 }
