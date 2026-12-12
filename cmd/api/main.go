@@ -130,8 +130,10 @@ func main() {
 
 	apiConfig := httpapi.Config{
 		DevAuth:          envBool("DEV_AUTH", false),
-		WeChatAppID:      os.Getenv("WECHAT_APP_ID"),
-		WeChatAppSecret:  os.Getenv("WECHAT_APP_SECRET"),
+		WeChatAppID:             os.Getenv("WECHAT_APP_ID"),
+		WeChatAppSecret:         os.Getenv("WECHAT_APP_SECRET"),
+		WeChatMchID:             os.Getenv("WECHAT_MCH_ID"),
+		PaymentSmokeTestEnabled: envBool("WECHAT_PAY_SMOKE_TEST_ENABLED", false),
 		AdminToken:       os.Getenv("ADMIN_TOKEN"),
 		UploadDir:        *uploadDir,
 		AdminDir:         *adminDir,

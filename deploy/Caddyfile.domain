@@ -15,6 +15,9 @@ homepet.cn {
 	handle /uploads* {
 		reverse_proxy api:8080
 	}
+	handle /gHUd1rHhHT.txt {
+		reverse_proxy api:8080
+	}
 
 	handle {
 		respond 404

@@ -24,6 +24,11 @@ Page({
         addrLocationName: '',
         addrLatitude: 0,
         addrLongitude: 0,
+        smokePayEnabled: false,
+        smokePayConfigured: false,
+        smokePayMchId: '',
+        smokePayLoading: false,
+        smokePayResult: null,
     },
 
     onLoad(options) {
@@ -77,6 +82,7 @@ Page({
                     return item
                 }),
             })
+            this.loadSmokePayConfig()
         } catch (error) {
             this.setData({loading: false})
             wx.showToast({title: error.message, icon: 'none'})
@@ -218,6 +224,64 @@ Page({
             return
         }
         wx.showToast({title: '该设置项即将上线', icon: 'none'})
+    },
+
+    async loadSmokePayConfig() {
+        try {
+            const cfg = await request('/v1/payments/wechat/smoke/config')
+            this.setData({
+                smokePayEnabled: Boolean(cfg && cfg.enabled),
+                smokePayConfigured: Boolean(cfg && cfg.configured),
+                smokePayMchId: (cfg && cfg.mchId) || '',
+            })
+        } catch (_ignore) {}
+    },
+
+    async testWeChatPayOneFen() {
+        if (this.data.smokePayLoading) {
+            return
+        }
+        tapFeedback()
+        this.setData({smokePayLoading: true, smokePayResult: null})
+        try {
+            const challenge = await request('/v1/payments/wechat/smoke', {
+                method: 'POST',
+                data: {amountFen: 1},
+            })
+            await new Promise((resolve, reject) => {
+                wx.requestPayment({
+                    ...challenge.params,
+                    success: resolve,
+                    fail: (err) => reject(new Error(err.errMsg || 'wx.requestPayment 未完成')),
+                })
+            })
+            const outTradeNo = challenge.smoke.outTradeNo
+            let latest = null
+            for (let i = 0; i < 8; i += 1) {
+                latest = await request(`/v1/payments/wechat/smoke/${encodeURIComponent(outTradeNo)}`)
+                if (latest && latest.status === 'PAID' && latest.notifyVerified) {
+                    break
+                }
+                await new Promise((r) => setTimeout(r, 1000))
+            }
+            this.setData({smokePayResult: latest})
+            wx.showModal({
+                title: latest && latest.status === 'PAID' ? '0.01 元微信支付联调成功' : '支付确认中',
+                content: latest
+                    ? `单号：${latest.outTradeNo}\n微信单号：${latest.wechatTransactionId || '待返回'}\n异步回调验签：${latest.notifyVerified ? '已通过' : '主动查单已确认（等待回调）'}`
+                    : '请稍后重试',
+                showCancel: false,
+                confirmColor: '#4E8A6E',
+            })
+        } catch (error) {
+            wx.showModal({
+                title: '联调支付报错',
+                content: `${error.code ? `[${error.code}] ` : ''}${error.message || '未知错误'}`,
+                showCancel: false,
+            })
+        } finally {
+            this.setData({smokePayLoading: false})
+        }
     },
 
     noop() {},

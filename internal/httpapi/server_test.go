@@ -1056,3 +1056,22 @@ func TestHandlerRejectsBadBidJSON(t *testing.T) {
 		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, fmt.Sprint(resp.Status))
 	}
 }
+
+func TestWeChatDomainVerificationFile(t *testing.T) {
+	api := newTestAPI(t)
+	resp, err := http.Get(api.base + "/gHUd1rHhHT.txt")
+	if err != nil {
+		t.Fatalf("GET verification file: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if string(body) != "ef18287be6a2c1c06d487b2a80ac4bd7" {
+		t.Fatalf("body = %q, want %q", string(body), "ef18287be6a2c1c06d487b2a80ac4bd7")
+	}
+}

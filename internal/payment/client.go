@@ -103,6 +103,9 @@ func NewClient(config Config) (*Client, error) {
 	config.PlatformSerialNo = strings.TrimSpace(config.PlatformSerialNo)
 	config.PaymentNotifyURL = strings.TrimSpace(config.PaymentNotifyURL)
 	config.RefundNotifyURL = strings.TrimSpace(config.RefundNotifyURL)
+	if config.RefundNotifyURL == "" && strings.HasSuffix(config.PaymentNotifyURL, "/payments/wechat/notify") {
+		config.RefundNotifyURL = strings.TrimSuffix(config.PaymentNotifyURL, "/payments/wechat/notify") + "/refunds/wechat/notify"
+	}
 	required := map[string]string{
 		"WECHAT_APP_ID":                       config.AppID,
 		"WECHAT_MCH_ID":                       config.MchID,
@@ -118,6 +121,15 @@ func NewClient(config Config) (*Client, error) {
 		if strings.TrimSpace(value) == "" {
 			return nil, fmt.Errorf("missing payment configuration: %s", name)
 		}
+	}
+	if config.MerchantSerialNo != "" {
+		config.MerchantSerialNo = strings.ToUpper(config.MerchantSerialNo)
+	}
+	if !strings.HasPrefix(config.PaymentNotifyURL, "https://") && config.APIBaseURL == "" {
+		return nil, errors.New("WECHAT_PAY_NOTIFY_URL must use https://")
+	}
+	if !strings.HasPrefix(config.RefundNotifyURL, "https://") && config.APIBaseURL == "" {
+		return nil, errors.New("WECHAT_REFUND_NOTIFY_URL must use https://")
 	}
 	if len([]byte(config.APIv3Key)) != 32 {
 		return nil, errors.New("WECHAT_PAY_API_V3_KEY must be exactly 32 bytes")
