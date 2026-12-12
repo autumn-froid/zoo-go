@@ -108,6 +108,29 @@
             </view>
         </view>
 
+        <!-- 仅测试环境开启的 0.01 元微信支付 JSAPI 联调卡（生产默认隐藏） -->
+        <view wx:if="{{smokePayEnabled}}" class="card manage-card smoke-pay-card">
+            <view class="between manage-head">
+                <view class="row manage-title-row">
+                    <image class="manage-icon" src="/assets/icons/shield.svg" mode="aspectFit" />
+                    <text class="manage-title">微信支付 0.01 元联调</text>
+                </view>
+                <text class="tiny muted tabular">商户 {{smokePayMchId || '未配置'}}</text>
+            </view>
+            <view class="tiny muted smoke-pay-desc">
+                {{smokePayConfigured ? '后端 JSAPI 下单 → wx.requestPayment → 异步回调验签全链路测试（扣款 0.01 元入商户号）' : '后端尚未配置完 WECHAT_PAY_* 证书与密钥，请先补齐环境变量'}}
+            </view>
+            <button
+                class="btn-primary smoke-pay-btn"
+                loading="{{smokePayLoading}}"
+                disabled="{{smokePayLoading || !smokePayConfigured}}"
+                bindtap="testWeChatPayOneFen"
+            >发起 0.01 元微信支付联调</button>
+            <view wx:if="{{smokePayResult}}" class="tiny smoke-pay-result tabular">
+                状态：{{smokePayResult.status}} · 回调验签：{{smokePayResult.notifyVerified ? '已通过 ✓' : '待回调'}} · 微信单号：{{smokePayResult.wechatTransactionId || '-'}}
+            </view>
+        </view>
+
         <view class="policy-note">邻宠到家 · 仅提供非医疗类上门喂养与陪伴照护</view>
     </block>
 </view>

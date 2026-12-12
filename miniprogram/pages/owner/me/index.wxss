@@ -249,6 +249,29 @@
     font-size: 34rpx;
 }
 
+.smoke-pay-card {
+    background: linear-gradient(155deg, #edf5f0 0%, #fffdf9 100%);
+}
+
+.smoke-pay-desc {
+    line-height: 1.55;
+    margin-bottom: 18rpx;
+}
+
+.smoke-pay-btn {
+    margin-top: 6rpx;
+}
+
+.smoke-pay-result {
+    margin-top: 14rpx;
+    padding: 14rpx 18rpx;
+    border-radius: 18rpx;
+    background: #faf6f0;
+    color: #386a52;
+    line-height: 1.5;
+    word-break: break-all;
+}
+
 .policy-note {
     margin-top: 38rpx;
     text-align: center;

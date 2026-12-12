@@ -464,6 +464,25 @@ type PaymentChallenge struct {
 	Params     PaymentParams `json:"params"`
 }
 
+type PaymentSmokeOrder struct {
+	ID                  string     `json:"id"`
+	UserID              string     `json:"userId"`
+	OutTradeNo          string     `json:"outTradeNo"`
+	AmountFen           int64      `json:"amountFen"`
+	Status              string     `json:"status"`
+	PrepayID            string     `json:"prepayId,omitempty"`
+	WeChatTransactionID string     `json:"wechatTransactionId,omitempty"`
+	NotifyVerified      bool       `json:"notifyVerified"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	PaidAt              *time.Time `json:"paidAt,omitempty"`
+	NotifiedAt          *time.Time `json:"notifiedAt,omitempty"`
+}
+
+type PaymentSmokeChallenge struct {
+	Smoke  PaymentSmokeOrder `json:"smoke"`
+	Params PaymentParams     `json:"params"`
+}
+
 type PaymentNotice struct {
 	OutTradeNo    string
 	TransactionID string

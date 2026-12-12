@@ -85,6 +85,43 @@ func (s *Service) SyncPayment(ctx context.Context, orderID, paymentID, ownerID s
 	return s.store.Order(orderID, ownerID, "owner")
 }
 
+func (s *Service) CreateSmokeChallenge(ctx context.Context, userID string, amountFen int64) (domain.PaymentSmokeChallenge, error) {
+	smoke, attempt, err := s.store.CreatePaymentSmokeOrder(userID, amountFen, s.now())
+	if err != nil {
+		return domain.PaymentSmokeChallenge{}, err
+	}
+	params, err := s.gateway.CreateJSAPI(ctx, attempt)
+	if err != nil {
+		_ = s.store.MarkPaymentSmokeFailed(smoke.ID, s.now())
+		return domain.PaymentSmokeChallenge{}, err
+	}
+	prepayID := strings.TrimPrefix(params.Package, "prepay_id=")
+	if err := s.store.MarkPaymentSmokePrepared(smoke.ID, prepayID, s.now()); err != nil {
+		return domain.PaymentSmokeChallenge{}, err
+	}
+	smoke.Status = domain.PaymentPrepared
+	smoke.PrepayID = prepayID
+	return domain.PaymentSmokeChallenge{Smoke: smoke, Params: params}, nil
+}
+
+func (s *Service) SyncSmokePayment(ctx context.Context, userID, outTradeNo string) (domain.PaymentSmokeOrder, error) {
+	rec, err := s.store.PaymentSmokeOrderByOutTradeNo(userID, outTradeNo)
+	if err != nil {
+		return domain.PaymentSmokeOrder{}, err
+	}
+	if rec.Status == domain.PaymentPaid {
+		return rec, nil
+	}
+	notice, err := s.gateway.QueryPayment(ctx, rec.OutTradeNo)
+	if err != nil {
+		return rec, err
+	}
+	if notice.TradeState == "SUCCESS" {
+		return s.store.ApplyPaymentSmokeNotice(notice, false, s.now())
+	}
+	return rec, nil
+}
+
 func (s *Service) RequestRefund(orderID string, request domain.RefundRequest) (domain.Refund, error) {
 	return s.store.RequestRefund(orderID, request, s.now())
 }
@@ -129,6 +166,13 @@ func (s *Service) HandlePaymentNotification(header http.Header, body []byte) (bo
 	}
 	if event.EventType != "TRANSACTION.SUCCESS" || event.Notice.TradeState != "SUCCESS" {
 		return false, nil
+	}
+	if strings.HasPrefix(event.Notice.OutTradeNo, store.SmokeOutTradeNoPrefix) {
+		if _, err := s.store.ApplyPaymentSmokeNotice(event.Notice, true, s.now()); err != nil {
+			return false, err
+		}
+		s.logger.Info("wechat pay smoke notification verified", "out_trade_no", event.Notice.OutTradeNo, "transaction_id", event.Notice.TransactionID)
+		return true, nil
 	}
 	_, late, err := s.store.ApplyPaymentNotice(event.Notice, s.now())
 	if err != nil {

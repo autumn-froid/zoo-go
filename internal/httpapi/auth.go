@@ -71,6 +71,7 @@ func (s *Server) wechatOpenID(code string) (string, error) {
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Get(endpoint)
 	if err != nil {
+		s.logger.Error("wechat jscode2session request failed", "error", err)
 		return "", &httpError{status: http.StatusBadGateway, code: "WECHAT_LOGIN_FAILED", message: "微信登录服务暂时不可用"}
 	}
 	defer resp.Body.Close()

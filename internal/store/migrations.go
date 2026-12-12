@@ -195,6 +195,21 @@ func (s *Store) migrateMarketplaceV2Schema() error {
 			updated_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_withdrawals_sitter ON withdrawal_requests(sitter_id, created_at DESC);
+		CREATE TABLE IF NOT EXISTS payment_smoke_orders (
+			id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			out_trade_no TEXT NOT NULL UNIQUE,
+			amount_fen INTEGER NOT NULL CHECK (amount_fen > 0),
+			status TEXT NOT NULL DEFAULT 'PREPARING',
+			prepay_id TEXT NOT NULL DEFAULT '',
+			wechat_transaction_id TEXT NOT NULL DEFAULT '',
+			notify_verified INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL,
+			paid_at TEXT,
+			notified_at TEXT,
+			updated_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_smoke_orders_user ON payment_smoke_orders(user_id, created_at DESC);
 	`); err != nil {
 		return err
 	}

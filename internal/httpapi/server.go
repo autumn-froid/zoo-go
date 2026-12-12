@@ -33,8 +33,10 @@ type Config struct {
 	MediaReviewTTL   time.Duration
 	ContentSecurity  contentsecurity.Client
 	CallbackVerifier contentsecurity.NotificationVerifier
-	Payments         *payment.Service
-	FaceID           faceid.Provider
+	Payments                *payment.Service
+	FaceID                  faceid.Provider
+	PaymentSmokeTestEnabled bool
+	WeChatMchID             string
 }
 
 type Server struct {
@@ -118,6 +120,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /v1/orders/{id}", s.order)
 	api.HandleFunc("POST /v1/orders/{id}/payments", s.createPayment)
 	api.HandleFunc("GET /v1/orders/{id}/payments/{paymentId}", s.syncPayment)
+	api.HandleFunc("GET /v1/payments/wechat/smoke/config", s.paymentSmokeConfig)
+	api.HandleFunc("POST /v1/payments/wechat/smoke", s.createPaymentSmoke)
+	api.HandleFunc("GET /v1/payments/wechat/smoke/{outTradeNo}", s.syncPaymentSmoke)
 	api.HandleFunc("POST /v1/orders/{id}/refunds", s.requestRefund)
 	api.HandleFunc("POST /v1/orders/{id}/checkin", s.checkIn)
 	api.HandleFunc("POST /v1/orders/{id}/checklist", s.updateChecklist)
@@ -181,6 +186,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/refunds/wechat/notify", s.wechatRefundNotify)
 	mux.HandleFunc("GET /v1/wechat/content-security/notify", s.wechatContentSecurityVerify)
 	mux.HandleFunc("POST /v1/wechat/content-security/notify", s.wechatContentSecurityNotify)
+	mux.HandleFunc("GET /gHUd1rHhHT.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, "ef18287be6a2c1c06d487b2a80ac4bd7")
+	})
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusTemporaryRedirect)
 	})
